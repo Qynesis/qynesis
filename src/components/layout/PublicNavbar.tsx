@@ -309,10 +309,10 @@ export default function PublicNavbar() {
                         P.
                       </span>
                       <a
-                        href="tel:+919824182099"
+                        href="tel:+8801857589709"
                         className="hover:underline text-neutral-900"
                       >
-                        +8801351765492
+                        +8801857589709
                       </a>
                     </p>
                   </div>
