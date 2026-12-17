@@ -6,6 +6,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import UnderlineTextButton from "@/components/reuseable/UnderlineTextButton";
 import { TransitionLink } from "@/components/transitions/PageTransitionContext";
 import { setQStageCovered } from "@/lib/qStageEvents";
+import type { CompanyMark, StoryCard } from "@/lib/cms/types";
 
 // Client stories reel: a story card rides in this far below its row (as a share of
 // the viewport height) and rises over the last RISE_SPAN (share of its column's
@@ -19,90 +20,27 @@ const MAX_LIFT_RATIO = 0.5;
 // Timeline time spent resting on the last story once the reel has finished
 const STORY_HOLD = 0.7;
 
-export interface ProjectSlide {
-  id: string;
-  badgeIconText: string;
-  heroText: string;
-  title: string;
-  description: string;
-  gradientBg: string;
-  theme: "light" | "dark";
-  quote: string;
-  clientName: string;
-  role: string;
-  stats: string;
-}
-
-const SLIDES: ProjectSlide[] = [
-  {
-    id: "01",
-    badgeIconText: "BOOST YOUR WORKFORCE WITH AI DIGITAL WORKERS",
-    heroText: "Hi, I'm Alex.",
-    title: "MyWorker AI",
-    description:
-      "AI platform simplifying hiring, management, and workforce scaling.",
-    gradientBg:
-      "radial-gradient(ellipse at 80% 20%, #4a3b32 0%, #1e1713 50%, #0d0a08 100%)",
-    theme: "dark",
-    quote:
-      "Qynesis completely redefined how our users interact with autonomous AI agents. Retention jumped 84%.",
-    clientName: "Alex Rivera",
-    role: "VP of Product · MyWorker AI",
-    stats: "+84% Retention",
-  },
-  {
-    id: "02",
-    badgeIconText: "(Enter the Sound)",
-    heroText:
-      "An Independent Music ♬ Studio Shaped by Sound ©, Built to Move Culture.",
-    title: "Pulse Studio",
-    description:
-      "A motion-led studio website showcasing artists, projects, and culture.",
-    gradientBg:
-      "radial-gradient(ellipse at 50% 15%, #b91c1c 0%, #450a0a 45%, #050505 100%)",
-    theme: "dark",
-    quote:
-      "They took our sonic identity and engineered a dark, atmospheric web ecosystem that feels alive.",
-    clientName: "Elena Rostova",
-    role: "Creative Director · Pulse Studio",
-    stats: "Site of the Day · Awwwards",
-  },
-  {
-    id: "03",
-    badgeIconText: "10K+ SATISFIED CUSTOMERS",
-    heroText: "LIVE LIFE IN LUXURY",
-    title: "Loftloom",
-    description:
-      "Seamless real estate platform for effortless property discovery.",
-    gradientBg:
-      "radial-gradient(ellipse at 60% 30%, #3f4740 0%, #1c221e 50%, #0a0d0b 100%)",
-    theme: "dark",
-    quote:
-      "The cinematic elegance and precision Qynesis brought to Loftloom set an entirely new benchmark.",
-    clientName: "Marcus Vance",
-    role: "Managing Director · Loftloom Living",
-    stats: "10K+ Verified Clients",
-  },
-  {
-    id: "04",
-    badgeIconText: "NEXT-GEN COMPUTATIONAL INTELLIGENCE",
-    heroText:
-      "Decoding cellular intelligence through generative computational biology.",
-    title: "Aether BioTech",
-    description:
-      "Enterprise scientific discovery engine and spatial research platform.",
-    gradientBg:
-      "radial-gradient(ellipse at 70% 30%, #1e3a5f 0%, #0d1b2a 50%, #030712 100%)",
-    theme: "dark",
-    quote:
-      "The level of technical rigor and bespoke art direction that Qynesis provides is simply peerless.",
-    clientName: "Sophia Lin",
-    role: "Head of Design · Aether Systems",
-    stats: "3.2x Valuation Growth",
-  },
+// Artwork backgrounds for stories without a picture, used in turn
+const STORY_GRADIENTS = [
+  "radial-gradient(ellipse at 80% 20%, #4a3b32 0%, #1e1713 50%, #0d0a08 100%)",
+  "radial-gradient(ellipse at 50% 15%, #b91c1c 0%, #450a0a 45%, #050505 100%)",
+  "radial-gradient(ellipse at 60% 30%, #3f4740 0%, #1c221e 50%, #0a0d0b 100%)",
+  "radial-gradient(ellipse at 70% 30%, #1e3a5f 0%, #0d1b2a 50%, #030712 100%)",
 ];
 
-export default function InfiniteMarqueeBlinds() {
+// The logo strip loops two copies of one group; short lists are repeated so a
+// group still spans the screen
+const MIN_LOGOS_PER_GROUP = 6;
+
+export default function InfiniteMarqueeBlinds({
+  stories,
+  companies,
+}: {
+  /** Client stories reel (admin → Client stories) */
+  stories: StoryCard[];
+  /** "Companies we've worked with" strip (admin → Companies) */
+  companies: CompanyMark[];
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const marqueeTrackRef = useRef<HTMLDivElement>(null);
   const marqueeTrackReverseRef = useRef<HTMLDivElement>(null);
@@ -303,238 +241,31 @@ export default function InfiniteMarqueeBlinds() {
   // keeping the painted layer small; the loop duration scales to match speed
   const repeatedText = Array(3).fill(marqueeText).join("");
 
-  const placeholderLogos = [
-    {
-      name: "NEXUS",
-      svg: (
-        <svg
-          viewBox="0 0 130 36"
-          fill="currentColor"
-          className="h-7 sm:h-8 md:h-9 w-auto"
-        >
-          <path
-            d="M12 4L4 18L12 32H20L12 18L20 4H12ZM22 4L14 18L22 32H30L38 18L30 4H22Z"
-            fill="currentColor"
-            opacity="0.95"
-          />
-          <text
-            x="44"
-            y="24"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontSize="18"
-            fontWeight="700"
-            letterSpacing="3"
-          >
-            NEXUS
-          </text>
-        </svg>
-      ),
-    },
-    {
-      name: "VERTEX",
-      svg: (
-        <svg
-          viewBox="0 0 140 36"
-          fill="currentColor"
-          className="h-7 sm:h-8 md:h-9 w-auto"
-        >
-          <polygon
-            points="18,5 31,31 5,31"
-            stroke="currentColor"
-            strokeWidth="3"
-            fill="none"
-          />
-          <polygon points="18,14 26,30 10,30" fill="currentColor" />
-          <text
-            x="42"
-            y="24"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontSize="18"
-            fontWeight="700"
-            letterSpacing="4"
-          >
-            VERTEX
-          </text>
-        </svg>
-      ),
-    },
-    {
-      name: "SYNAPSE",
-      svg: (
-        <svg
-          viewBox="0 0 160 36"
-          fill="currentColor"
-          className="h-7 sm:h-8 md:h-9 w-auto"
-        >
-          <circle
-            cx="18"
-            cy="18"
-            r="12"
-            stroke="currentColor"
-            strokeWidth="3"
-            fill="none"
-          />
-          <circle cx="18" cy="18" r="5" fill="currentColor" />
-          <line
-            x1="18"
-            y1="2"
-            x2="18"
-            y2="9"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <line
-            x1="18"
-            y1="27"
-            x2="18"
-            y2="34"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <line
-            x1="2"
-            y1="18"
-            x2="9"
-            y2="18"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <line
-            x1="27"
-            y1="18"
-            x2="34"
-            y2="18"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <text
-            x="42"
-            y="24"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontSize="18"
-            fontWeight="700"
-            letterSpacing="3.5"
-          >
-            SYNAPSE
-          </text>
-        </svg>
-      ),
-    },
-    {
-      name: "AETHER",
-      svg: (
-        <svg
-          viewBox="0 0 150 36"
-          fill="currentColor"
-          className="h-7 sm:h-8 md:h-9 w-auto"
-        >
-          <rect
-            x="6"
-            y="6"
-            width="24"
-            height="24"
-            rx="4"
-            stroke="currentColor"
-            strokeWidth="3"
-            fill="none"
-            transform="rotate(45 18 18)"
-          />
-          <circle cx="18" cy="18" r="4" fill="currentColor" />
-          <text
-            x="42"
-            y="24"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontSize="18"
-            fontWeight="700"
-            letterSpacing="4"
-          >
-            AETHER
-          </text>
-        </svg>
-      ),
-    },
-    {
-      name: "STRATA",
-      svg: (
-        <svg
-          viewBox="0 0 145 36"
-          fill="currentColor"
-          className="h-7 sm:h-8 md:h-9 w-auto"
-        >
-          <line
-            x1="6"
-            y1="10"
-            x2="30"
-            y2="10"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <line
-            x1="10"
-            y1="18"
-            x2="34"
-            y2="18"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <line
-            x1="6"
-            y1="26"
-            x2="26"
-            y2="26"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <text
-            x="44"
-            y="24"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontSize="18"
-            fontWeight="700"
-            letterSpacing="4"
-          >
-            STRATA
-          </text>
-        </svg>
-      ),
-    },
-    {
-      name: "KINETIC",
-      svg: (
-        <svg
-          viewBox="0 0 155 36"
-          fill="currentColor"
-          className="h-7 sm:h-8 md:h-9 w-auto"
-        >
-          <path
-            d="M7 6L20 18L7 30M16 6L29 18L16 30"
-            stroke="currentColor"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <text
-            x="42"
-            y="24"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontSize="18"
-            fontWeight="700"
-            letterSpacing="3.5"
-          >
-            KINETIC
-          </text>
-        </svg>
-      ),
-    },
-  ];
+  const logoGroup =
+    companies.length > 0
+      ? Array.from(
+          { length: Math.ceil(MIN_LOGOS_PER_GROUP / companies.length) * companies.length },
+          (_, i) => companies[i % companies.length]
+        )
+      : [];
+
+  const renderCompany = (company: CompanyMark) =>
+    company.logo ? (
+      // White silhouette so every logo matches the strip
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={company.logo}
+        alt={company.name}
+        className="h-7 sm:h-8 md:h-9 w-auto max-w-[200px] object-contain brightness-0 invert"
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+      />
+    ) : (
+      <span className="whitespace-nowrap text-xl sm:text-2xl md:text-[1.7rem] font-bold uppercase leading-none tracking-[0.22em]">
+        {company.name}
+      </span>
+    );
 
   return (
     <div
@@ -549,14 +280,16 @@ export default function InfiniteMarqueeBlinds() {
       <div className="sticky top-0 w-full h-screen text-white overflow-hidden font-[family-name:var(--font-familjen)] select-none">
         {/* ----------------- SECTION 1: DUAL MARQUEE BACKGROUND ----------------- */}
         <div className="relative z-10 w-full h-full flex flex-col justify-center gap-6 md:gap-14 overflow-hidden">
-          {/* Background Corner Slogan */}
-          <div className="absolute top-8 left-6 md:left-12 z-10 mt-15">
-            <span className="font-mono text-xs uppercase tracking-widest text-neutral-400 block max-w-[180px] leading-relaxed">
-              COMPANIES
-              <br />
-              WE've WORKED WITH
-            </span>
-          </div>
+          {/* Background Corner Slogan (only with companies to show) */}
+          {companies.length > 0 ? (
+            <div className="absolute top-8 left-6 md:left-12 z-10 mt-15">
+              <span className="font-mono text-xs uppercase tracking-widest text-neutral-400 block max-w-[180px] leading-relaxed">
+                COMPANIES
+                <br />
+                WE&apos;VE WORKED WITH
+              </span>
+            </div>
+          ) : null}
 
           {/* Row 1: Primary Slogan Marquee (Scrolls Left) */}
           <div className="w-full overflow-hidden flex items-center">
@@ -574,33 +307,37 @@ export default function InfiniteMarqueeBlinds() {
           </div>
 
           {/* Row 2: Reverse Logos Marquee (Scrolls Right) */}
-          <div className="w-full overflow-hidden flex items-center py-4">
-            <div
-              ref={marqueeTrackReverseRef}
-              className="flex whitespace-nowrap will-change-transform items-center"
-            >
-              <div className="flex items-center gap-12 md:gap-20 px-6 shrink-0">
-                {placeholderLogos.map((brand, i) => (
-                  <div
-                    key={`brand-1-${i}`}
-                    className="flex items-center text-neutral-400 hover:text-white transition-colors duration-200 opacity-70 hover:opacity-100 cursor-pointer"
-                  >
-                    {brand.svg}
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center gap-12 md:gap-20 px-6 shrink-0">
-                {placeholderLogos.map((brand, i) => (
-                  <div
-                    key={`brand-2-${i}`}
-                    className="flex items-center text-neutral-400 hover:text-white transition-colors duration-200 opacity-70 hover:opacity-100 cursor-pointer"
-                  >
-                    {brand.svg}
-                  </div>
-                ))}
+          {logoGroup.length > 0 ? (
+            <div className="w-full overflow-hidden flex items-center py-4">
+              <div
+                ref={marqueeTrackReverseRef}
+                className="flex whitespace-nowrap will-change-transform items-center"
+              >
+                <div className="flex items-center gap-12 md:gap-20 px-6 shrink-0">
+                  {logoGroup.map((company, i) => (
+                    <div
+                      key={`brand-1-${i}`}
+                      aria-hidden={i >= companies.length || undefined}
+                      className="flex items-center text-neutral-400 hover:text-white transition-colors duration-200 opacity-70 hover:opacity-100"
+                    >
+                      {renderCompany(company)}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center gap-12 md:gap-20 px-6 shrink-0">
+                  {logoGroup.map((company, i) => (
+                    <div
+                      key={`brand-2-${i}`}
+                      aria-hidden={true}
+                      className="flex items-center text-neutral-400 hover:text-white transition-colors duration-200 opacity-70 hover:opacity-100"
+                    >
+                      {renderCompany(company)}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
+          ) : null}
         </div>
 
         {/* ----------------- SECTION 2: VENETIAN BLINDS WIPING SLATS ----------------- */}
@@ -643,7 +380,7 @@ export default function InfiniteMarqueeBlinds() {
             </div>
 
             {/* One column per client story, separated by hairlines */}
-            {SLIDES.map((slide, idx) => (
+            {stories.map((slide, idx) => (
               <div
                 key={slide.id}
                 ref={(el) => {
@@ -659,9 +396,20 @@ export default function InfiniteMarqueeBlinds() {
                 >
                   {/* Story artwork (16:10) */}
                   <div
-                    style={{ background: slide.gradientBg }}
+                    style={{ background: STORY_GRADIENTS[idx % STORY_GRADIENTS.length] }}
                     className="relative w-full aspect-[16/10] rounded-lg md:rounded-xl overflow-hidden p-[6cqw] flex flex-col justify-between text-white shadow-xl"
                   >
+                    {slide.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={slide.image}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover"
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                      />
+                    ) : null}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10 pointer-events-none" />
 
                     <div className="relative z-10 max-w-[320px]">
@@ -673,7 +421,7 @@ export default function InfiniteMarqueeBlinds() {
                         </svg>
                       </div>
                       <span className="font-mono text-[10px] md:text-xs uppercase tracking-wider text-white/90 leading-tight block">
-                        {slide.badgeIconText}
+                        {slide.badgeText}
                       </span>
                     </div>
 
@@ -700,7 +448,7 @@ export default function InfiniteMarqueeBlinds() {
                     <UnderlineTextButton
                       as={TransitionLink}
                       text="Explore Project"
-                      href="/work"
+                      href={slide.href || "/work"}
                       className="shrink-0 self-start sm:self-auto border-black text-[#141414] hover:border-neutral-500"
                     />
                   </div>

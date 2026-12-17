@@ -3,7 +3,7 @@ import { Familjen_Grotesk, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import StoreProvider from "@/store/StoreProvider";
 import ThemeProvider from "@/components/ThemeProvider";
-import SmoothScrollProvider from "@/components/common/SmoothScrollProvider";
+import { OutsideAdmin, SmoothScrollOutsideAdmin } from "@/components/common/OutsideAdmin";
 import PageTransitionProvider from "@/components/transitions/PageTransitionProvider";
 import { Toaster } from "sonner";
 
@@ -41,23 +41,25 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-[#080808] text-white font-[family-name:var(--font-familjen)] transition-colors duration-200">
-        <SplashCursor
-          zIndex={0}
-          onlyDarkBackground={true}
-          RAINBOW_MODE={false}
-          COLOR="#707070"
-          DYE_RESOLUTION={1024}
-          DENSITY_DISSIPATION={2.5}
-          VELOCITY_DISSIPATION={1.8}
-          PRESSURE={0.15}
-          CURL={3.5}
-          SPLAT_RADIUS={0.18}
-          SPLAT_FORCE={4500}
-        />
+        <OutsideAdmin>
+          <SplashCursor
+            zIndex={0}
+            onlyDarkBackground={true}
+            RAINBOW_MODE={false}
+            COLOR="#707070"
+            DYE_RESOLUTION={1024}
+            DENSITY_DISSIPATION={2.5}
+            VELOCITY_DISSIPATION={1.8}
+            PRESSURE={0.15}
+            CURL={3.5}
+            SPLAT_RADIUS={0.18}
+            SPLAT_FORCE={4500}
+          />
+        </OutsideAdmin>
         <PageTransitionProvider>
           <StoreProvider>
             <ThemeProvider>
-              <SmoothScrollProvider>{children}</SmoothScrollProvider>
+              <SmoothScrollOutsideAdmin>{children}</SmoothScrollOutsideAdmin>
               <Toaster position="top-right" richColors />
             </ThemeProvider>
           </StoreProvider>

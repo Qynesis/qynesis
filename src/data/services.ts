@@ -35,7 +35,7 @@ export const SERVICES: ServiceItem[] = [
   videoSrc:
     "/Animate_reference_image_environment_1080p_20260921025358.mp4",
   posterImage:
-    "https://images.unsplash.com/photo-1695634281254-e94a29d234c0?w=1200&auto=format&fit=crop&q=85",
+    "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=1200&auto=format&fit=crop&q=85",
 },
   {
     id: "ai-development-integration",
@@ -103,7 +103,7 @@ export const SERVICES: ServiceItem[] = [
       "Digital Product UI/UX",
     ],
     videoSrc: "/Animate_reference_image_environment_1080p_20260921025358.mp4",
-    posterImage: "https://images.unsplash.com/photo-1695634281421-7a51001273ef?w=1200&auto=format&fit=crop&q=85",
+    posterImage: "https://images.unsplash.com/photo-1558655146-d09347e92766?w=1200&auto=format&fit=crop&q=85",
   },
   {
     id: "crm-system",
@@ -124,7 +124,7 @@ export const SERVICES: ServiceItem[] = [
       "Enterprise Data Migration",
     ],
     videoSrc: "/Animate_reference_image_environment_1080p_20260921025358.mp4",
-    posterImage: "https://images.unsplash.com/photo-1697292859724-0d2501966448?w=1200&auto=format&fit=crop&q=85",
+    posterImage: "https://images.unsplash.com/photo-1547658719-da2b51169166?w=1200&auto=format&fit=crop&q=85",
   },
   {
     id: "e-commerce",
@@ -145,7 +145,7 @@ export const SERVICES: ServiceItem[] = [
       "ERP & Inventory Integrations",
     ],
     videoSrc: "/Animate_reference_image_environment_1080p_20260921025358.mp4",
-    posterImage: "https://images.unsplash.com/photo-1697292859784-c319e612ea15?w=1200&auto=format&fit=crop&q=85",
+    posterImage: "https://images.unsplash.com/photo-1561070791-2526d30994b5?w=1200&auto=format&fit=crop&q=85",
   },
   {
     id: "app-development",

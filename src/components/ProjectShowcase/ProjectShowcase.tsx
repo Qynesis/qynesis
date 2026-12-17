@@ -9,7 +9,7 @@ import React, {
 import { createPortal, flushSync } from "react-dom";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { projects } from "./projects";
+import type { Project } from "./types";
 import { ProjectCard } from "./ProjectCard";
 import { FullscreenProject } from "./FullscreenProject";
 
@@ -27,7 +27,7 @@ const INTRO_COLUMNS = [
   { className: "intro-c-5", isOdd: true, indices: [7, 1, 2, 3, 4] },
 ];
 
-export default function ProjectShowcase() {
+export default function ProjectShowcase({ projects }: { projects: Project[] }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -150,7 +150,7 @@ export default function ProjectShowcase() {
       const min = Math.min(0, W - totalWidth - W * 0.08);
       return { min, max: 0 };
     },
-    [getGalleryGeom]
+    [getGalleryGeom, projects.length]
   );
 
   // --------------------------------------------------------------------------
@@ -179,7 +179,7 @@ export default function ProjectShowcase() {
         el.style.height = `${geom.h}px`;
       });
     },
-    [getBounds, getGalleryGeom]
+    [getBounds, getGalleryGeom, projects.length]
   );
 
   // --------------------------------------------------------------------------
@@ -293,7 +293,7 @@ export default function ProjectShowcase() {
         0.32
       );
     },
-    []
+    [projects]
   );
 
   // --------------------------------------------------------------------------
@@ -407,7 +407,7 @@ export default function ProjectShowcase() {
       },
       0.08
     );
-  }, [ensureCardInView]);
+  }, [ensureCardInView, projects]);
 
   const switchProject = useCallback(
     (nextIndex: number, moveDirection?: "next" | "prev") => {
@@ -818,7 +818,7 @@ export default function ProjectShowcase() {
     return () => {
       ctx.revert();
     };
-  }, []);
+  }, [projects]);
 
   // --------------------------------------------------------------------------
   // GSAP 2: Pinned Horizontal Card View with 3-Scroll Delay -> Unpins to Footer

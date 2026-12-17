@@ -1,32 +1,72 @@
 "use client";
 
-import React, { useRef, useEffect, useState, useCallback } from "react";
+import React, { useRef, useEffect, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import type Lenis from "lenis";
 import { TransitionLink } from "@/components/transitions/PageTransitionContext";
 import { ArrowUpRight, AudioWaveform, Cctv, Eraser, Mic, ScanText, Tags, type LucideIcon } from "lucide-react";
 import FocusInContractText from "@/components/reuseable/FocusInContractText";
 import curvedRibbonGallery, { CurvedRibbonController } from "@/components/reuseable/curvedRibbonGallery";
 import { PROJECTS, ProjectData } from "@/data/projects";
 import { TEAM_MEMBERS, TeamMember } from "@/data/team";
-import { AI_CAPABILITIES, AI_HELIX_IMAGES } from "@/data/aiModels";
+import { AI_HELIX_IMAGES } from "@/data/aiModels";
+import type { AiCard, HomeProject } from "@/lib/cms/types";
 import { afterAppReady } from "@/lib/appReady";
-import { addScrollGuard, type ScrollGesture } from "@/lib/scrollGuards";
 
 export { PROJECTS, type ProjectData, TEAM_MEMBERS, type TeamMember };
 
-const GALLERY_PROJECTS = PROJECTS.slice(0, 5);
+// Icon for an AI model card, from what the model does (cards are edited in
+// the admin panel, so their order says nothing), else from its type
+const AI_ICON_RULES: [RegExp, LucideIcon][] = [
+  [/ocr|image.to.text|scan|document/i, ScanText],
+  [/speech|voice.to.text|transcri|dictat/i, Mic],
+  [/voice|audio|sound|wake/i, AudioWaveform],
+  [/camera|object|detect|surveil|track/i, Cctv],
+  [/background|segment|eras|remov|cut.?out/i, Eraser],
+  [/classif|tag|label|categor/i, Tags],
+];
+const AI_MODALITY_ICONS: Record<AiCard["modality"], LucideIcon> = {
+  Vision: Cctv,
+  Audio: AudioWaveform,
+  Multimodal: ScanText,
+};
+const aiIconFor = (model: AiCard): LucideIcon =>
+  AI_ICON_RULES.find(([pattern]) => pattern.test(`${model.title} ${model.task}`))?.[1] ??
+  AI_MODALITY_ICONS[model.modality] ??
+  Tags;
 
-// Icon per AI capability card (same order as AI_CAPABILITIES)
-const AI_ICONS: LucideIcon[] = [ScanText, AudioWaveform, Cctv, Mic, Eraser, Tags];
+// Scroll left after the last tile settles, before the slide to the AI panel
+const WORK_HOLD = 420;
+// How far each tile's image drifts inside its frame (share of the tile height)
+const TILE_PARALLAX = 0.06;
+const TILE_RADIUS = "16px";
 
-export default function GallerySection() {
+// Bento layout per tile: one column on phones, two on tablets, a 12-column grid
+// on desktop (big tile left over two small ones, then a short and a wide tile)
+const TILE_LAYOUT = [
+  "aspect-[4/5] md:col-span-2 md:aspect-[16/9] lg:col-span-7 lg:row-span-2 lg:aspect-auto",
+  "aspect-[4/3] lg:col-span-5 lg:aspect-auto",
+  "aspect-[4/3] lg:col-span-5 lg:aspect-auto",
+  "aspect-[4/3] lg:col-span-5 lg:aspect-auto",
+  "aspect-[4/3] md:col-span-2 md:aspect-[16/9] lg:col-span-7 lg:aspect-auto",
+];
+
+export default function GallerySection({
+  projects: GALLERY_PROJECTS,
+  aiModels,
+}: {
+  /** Selected work on the home page (admin → Projects, "Home" on) */
+  projects: HomeProject[];
+  /** Cards at the end of the AI section (admin → AI models) */
+  aiModels: AiCard[];
+}) {
   const outerWrapperRef = useRef<HTMLDivElement>(null);
   const stickyContainerRef = useRef<HTMLDivElement>(null);
   const foregroundTrackRef = useRef<HTMLDivElement>(null);
-  const dockContainerRef = useRef<HTMLDivElement>(null);
-  const cardTrackRef = useRef<HTMLDivElement>(null);
+
+  // Work grid: the content block scrolls up inside the pinned stage
+  const workContentRef = useRef<HTMLDivElement>(null);
+  const tileRefs = useRef<(HTMLAnchorElement | null)[]>([]);
 
   // Discover Section Refs
   const editorialTextRef = useRef<HTMLDivElement>(null);
@@ -42,18 +82,13 @@ export default function GallerySection() {
 
   gridCardRefs.current = [];
 
-  const [activeIndex, setActiveIndex] = useState(0);
-  const activeIndexRef = useRef(0);
   const [isBtnHovered, setIsBtnHovered] = useState(false);
-  const [isWorkBtnHovered, setIsWorkBtnHovered] = useState(false);
-
-  const isDraggingRef = useRef(false);
-  const dragStartXRef = useRef(0);
-  const dragStartScrollTopRef = useRef(0);
-  const hasDraggedRef = useRef(false);
+  // How far the work grid has to scroll to show its bottom (more on phones,
+  // where the tiles stack); measured after layout
+  const [workTravel, setWorkTravel] = useState(0);
 
   // Scroll distribution
-  const projectsScrollDistance = 3400; // 5 projects in gallery
+  const projectsScrollDistance = workTravel + WORK_HOLD; // work grid scrolls through
   const overviewSlideDistance = 1400;  // transition to discover panel
   const helixScrollDistance = 3400;    // 3D spiral ascends from bottom to top
   const gridRevealDistance = 2200;     // 6 projects fly in from every corner
@@ -64,19 +99,28 @@ export default function GallerySection() {
     helixScrollDistance +
     gridRevealDistance;
 
-  // Glides to a project (set up with the scroll timeline, which knows where each one sits)
-  const goToProjectRef = useRef<((index: number) => void) | null>(null);
-  const scrollToSlide = useCallback((index: number) => {
-    goToProjectRef.current?.(index);
+  // Measure the work grid against the stage
+  useEffect(() => {
+    const content = workContentRef.current;
+    const sticky = stickyContainerRef.current;
+    if (!content || !sticky) return;
+    const measure = () => {
+      const travel = Math.max(0, content.offsetHeight - sticky.clientHeight);
+      // Rounded so sub-pixel layout changes don't rebuild the scroll timeline
+      setWorkTravel(Math.ceil(travel / 20) * 20);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(content);
+    ro.observe(sticky);
+    return () => ro.disconnect();
   }, []);
 
+  // Initialize the WebGL Curved Ribbon Gallery lazily: only once the intro has
+  // finished and this section is within ~2 screens, so its shader compile and
+  // image uploads never compete with the intro or the sections above. Kept out
+  // of the timeline effect so re-measuring the grid never rebuilds the helix.
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    gsap.registerPlugin(ScrollTrigger);
-
-    // Initialize the WebGL Curved Ribbon Gallery lazily: only once the intro has
-    // finished and this section is within ~2 screens, so its shader compile and
-    // image uploads never compete with the intro or the sections above.
     const createHelix = () => {
       if (!helixCanvasRef.current || helixControllerRef.current) return;
       const imageElements: HTMLImageElement[] = AI_HELIX_IMAGES.map((src) => {
@@ -118,11 +162,6 @@ export default function GallerySection() {
       }
     };
 
-    // Project paging (set up below with the timeline)
-    let removeScrollGuard: (() => void) | null = null;
-    let onSettleScroll: (() => void) | null = null;
-    let settleTimer = 0;
-
     let cancelHelix: (() => void) | null = null;
     const helixNearObserver = new IntersectionObserver(
       ([entry]) => {
@@ -134,24 +173,114 @@ export default function GallerySection() {
     );
     if (outerWrapperRef.current) helixNearObserver.observe(outerWrapperRef.current);
 
+    return () => {
+      helixNearObserver.disconnect();
+      cancelHelix?.();
+      if (helixControllerRef.current) {
+        helixControllerRef.current.destroy();
+        helixControllerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    gsap.registerPlugin(ScrollTrigger);
+
     const ctx = gsap.context(() => {
       const outer = outerWrapperRef.current;
       const sticky = stickyContainerRef.current;
       const foregroundTrack = foregroundTrackRef.current;
-      const dock = dockContainerRef.current;
-      const cardTrack = cardTrackRef.current;
+      const content = workContentRef.current;
 
-      if (!outer || !sticky || !foregroundTrack || !dock || !cardTrack) return;
+      if (!outer || !sticky || !foregroundTrack || !content) return;
 
-      const computeMaxShift = () => {
-        if (!dock || !cardTrack) return 0;
-        const cs = window.getComputedStyle(dock);
-        const pl = parseFloat(cs.paddingLeft) || 0;
-        const pr = parseFloat(cs.paddingRight) || 0;
-        return Math.max(0, cardTrack.scrollWidth - (dock.clientWidth - pl - pr));
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // ── WORK GRID ─────────────────────────────────────────────────────────
+      const tiles = tileRefs.current.filter((t): t is HTMLAnchorElement => !!t);
+      const tileImgs = tiles.map((t) => t.querySelector<HTMLElement>("[data-tile-img]"));
+      const tileFades = tiles.map((t) => t.querySelectorAll<HTMLElement>("[data-tile-fade]"));
+      const revealed = tiles.map(() => reduceMotion);
+
+      // Tiles start masked from below; each unmasks once as it comes on screen
+      // (time-based, so a tile is never left half-open mid-scroll)
+      if (!reduceMotion) {
+        gsap.set(tiles, { clipPath: `inset(100% 0% 0% 0% round ${TILE_RADIUS})` });
+        gsap.set(tileImgs, { scale: 1.4 });
+        tileFades.forEach((els) => gsap.set(els, { autoAlpha: 0, y: 16 }));
+      }
+      const revealTile = (i: number) => {
+        revealed[i] = true;
+        gsap.to(tiles[i], {
+          clipPath: `inset(0% 0% 0% 0% round ${TILE_RADIUS})`,
+          duration: 1.1,
+          ease: "power4.inOut",
+        });
+        if (tileImgs[i]) gsap.to(tileImgs[i], { scale: 1.15, duration: 1.6, ease: "power3.out" });
+        gsap.to(tileFades[i], { autoAlpha: 1, y: 0, duration: 0.8, ease: "power2.out", stagger: 0.08, delay: 0.45 });
       };
 
-      const projectsDuration = 9;
+      // The grid scrolls up 1:1 with the page while the stage is pinned
+      const getTravel = () => Math.max(0, content.offsetHeight - sticky.clientHeight);
+      gsap.to(content, {
+        y: () => -getTravel(),
+        ease: "none",
+        scrollTrigger: {
+          trigger: outer,
+          start: "top top",
+          end: () => `+=${Math.max(1, getTravel())}`,
+          scrub: true,
+          invalidateOnRefresh: true,
+        },
+      });
+
+      // Reveal + image parallax from cached layout (no layout reads per frame)
+      const setImgY = tileImgs.map((img) => (img ? gsap.quickSetter(img, "yPercent") : null));
+      let outerTop = 0;
+      let viewH = window.innerHeight;
+      let tileBoxes: { top: number; height: number }[] = [];
+      const measureTiles = () => {
+        outerTop = outer.getBoundingClientRect().top + window.scrollY;
+        viewH = sticky.clientHeight || window.innerHeight;
+        tileBoxes = tiles.map((t) => {
+          let top = 0;
+          let el: HTMLElement | null = t;
+          while (el && el !== content) {
+            top += el.offsetTop;
+            el = el.offsetParent as HTMLElement | null;
+          }
+          return { top, height: t.offsetHeight };
+        });
+      };
+      const updateTiles = () => {
+        // Stage top on screen: below the fold while entering, 0 once pinned
+        const stageTop = Math.max(0, outerTop - window.scrollY);
+        const contentY = Number(gsap.getProperty(content, "y")) || 0;
+        tiles.forEach((_, i) => {
+          const box = tileBoxes[i];
+          if (!box) return;
+          const top = stageTop + contentY + box.top;
+          if (!revealed[i] && top < viewH * 0.88 && top + box.height > 0) revealTile(i);
+          if (!reduceMotion) {
+            // -1 when the tile is above centre, 1 below; the image lags the frame
+            const c = (top + box.height / 2 - viewH / 2) / (viewH / 2 + box.height / 2);
+            setImgY[i]?.(-Math.max(-1, Math.min(1, c)) * TILE_PARALLAX * 100);
+          }
+        });
+      };
+      ScrollTrigger.create({
+        trigger: outer,
+        start: "top bottom",
+        end: "bottom top",
+        onUpdate: updateTiles,
+        onRefresh: () => {
+          measureTiles();
+          updateTiles();
+        },
+      });
+
+      // ── AI SHOWCASE (built at 0, placed after the work grid) ────────────────
       const slideDuration = 3;
       const helixDuration = 8;
 
@@ -182,40 +311,13 @@ export default function GallerySection() {
         gsap.set(gridButtonRef.current, { opacity: 0, y: 25, scale: 0.95 });
       }
 
-      const lastIndex = GALLERY_PROJECTS.length - 1;
-      // Set once the timeline is built (the trigger can update before that)
-      let timelineDuration = 0;
-
-      const tl = gsap.timeline({
-        scrollTrigger: {
-          id: "gallery-sticky-timeline",
-          trigger: outer,
-          start: "top top",
-          end: "bottom bottom",
-          scrub: 1.0,
-          invalidateOnRefresh: true,
-          // The active project follows the scroll position itself rather than the
-          // smoothed timeline, so it switches as soon as the scroll gets there
-          onUpdate: (self) => {
-            if (!timelineDuration) return;
-            const phase = Math.min(1, (self.progress * timelineDuration) / projectsDuration);
-            const idx = Math.max(0, Math.min(lastIndex, Math.round(phase * lastIndex)));
-            if (idx !== activeIndexRef.current) {
-              activeIndexRef.current = idx;
-              setActiveIndex(idx);
-            }
-          },
-        },
-      });
-
-      // PHASE 1: 5 PROJECTS IN GALLERY DOCK
-      tl.to(cardTrack, { x: () => -computeMaxShift(), ease: "none", duration: projectsDuration }, 0);
+      const ai = gsap.timeline();
 
       // PHASE 2: GALLERY -> DISCOVER PANEL HORIZONTAL SLIDE
-      tl.to(foregroundTrack, { xPercent: -50, ease: "power2.inOut", duration: slideDuration }, projectsDuration);
+      ai.to(foregroundTrack, { xPercent: -50, ease: "power2.inOut", duration: slideDuration }, 0);
 
       // PARALLAX TEXT TRAVEL IN OPPOSING DIRECTIONS: FULL OUTSIDE VIEWPORT -> FULL OUTSIDE VIEWPORT
-      const textTravelStart = projectsDuration;
+      const textTravelStart = 0;
       const textTravelDuration = slideDuration + helixDuration * 0.85;
 
       const getDesignOffscreen = () => {
@@ -229,7 +331,7 @@ export default function GallerySection() {
       };
 
       if (designLineRef.current) {
-        tl.fromTo(
+        ai.fromTo(
           designLineRef.current,
           { x: () => -getDesignOffscreen() },
           {
@@ -242,7 +344,7 @@ export default function GallerySection() {
       }
 
       if (motionLineRef.current) {
-        tl.fromTo(
+        ai.fromTo(
           motionLineRef.current,
           { x: () => getMotionOffscreen() },
           {
@@ -255,10 +357,10 @@ export default function GallerySection() {
       }
 
       // PHASE 3: HELIX SPIRAL ASCENDS FROM BOTTOM TO TOP ON SCROLL
-      const helixStartTime = projectsDuration + slideDuration * 0.75;
+      const helixStartTime = slideDuration * 0.75;
       const helixProgressObj = { p: 0 };
 
-      tl.to(
+      ai.to(
         helixProgressObj,
         {
           p: 1.0,
@@ -277,7 +379,7 @@ export default function GallerySection() {
 
       // 1. Helix canvas fades out
       if (helixCanvasRef.current) {
-        tl.to(
+        ai.to(
           helixCanvasRef.current,
           { opacity: 0, scale: 1.06, ease: "power2.inOut", duration: 1.8 },
           revealStartTime
@@ -286,7 +388,7 @@ export default function GallerySection() {
 
       // 2. "AI DEVELOPMENT" text fades out completely
       if (editorialTextRef.current) {
-        tl.to(
+        ai.to(
           editorialTextRef.current,
           { opacity: 0, scale: 0.94, ease: "power2.in", duration: 1.4 },
           revealStartTime
@@ -295,7 +397,7 @@ export default function GallerySection() {
 
       // 3. Make grid container active
       if (gridContainerRef.current) {
-        tl.set(gridContainerRef.current, { opacity: 1 }, revealStartTime);
+        ai.set(gridContainerRef.current, { opacity: 1 }, revealStartTime);
       }
 
       // 4. Staggered flight of cards from every corner
@@ -305,7 +407,7 @@ export default function GallerySection() {
       gridCardRefs.current.forEach((cardEl, idx) => {
         if (!cardEl) return;
         const dir = flyDirections[idx] || flyDirections[0];
-        tl.fromTo(
+        ai.fromTo(
           cardEl,
           {
             x: dir.x,
@@ -329,7 +431,7 @@ export default function GallerySection() {
 
       // 5. Button emerges under assembled 6 AI model cards
       if (gridButtonRef.current) {
-        tl.fromTo(
+        ai.fromTo(
           gridButtonRef.current,
           { opacity: 0, y: 25, scale: 0.95 },
           { opacity: 1, y: 0, scale: 1, ease: "power2.out", duration: 1.2 },
@@ -337,151 +439,27 @@ export default function GallerySection() {
         );
       }
 
-      timelineDuration = tl.duration();
+      // PHASE 1 gets the same scroll-per-unit as the AI phases, so the slide
+      // starts right after the work grid has scrolled through and held
+      const aiScrollDistance = overviewSlideDistance + helixScrollDistance + gridRevealDistance;
+      const projectsDuration = (ai.duration() * projectsScrollDistance) / aiScrollDistance;
 
-      // ── ONE GESTURE PER PROJECT ─────────────────────────────────────────────
-      // While the projects are on screen, each wheel notch or swipe glides straight
-      // to the next (or previous) project instead of scrubbing ~1000px per project.
-      // Past the first or last project, scrolling carries on as normal.
-      const projectY = (index: number) => {
-        const st = tl.scrollTrigger;
-        if (!st) return 0;
-        return st.start + (index / lastIndex) * (projectsDuration / timelineDuration) * (st.end - st.start);
-      };
-      const nearestProject = (y: number) => {
-        const first = projectY(0);
-        const span = projectY(lastIndex) - first || 1;
-        return Math.max(0, Math.min(lastIndex, Math.round(((y - first) / span) * lastIndex)));
-      };
-      const getLenis = () => (window as Window & { __lenis?: Lenis }).__lenis;
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-
-      let paging = false;
-      let lastGestureAt = 0;
-      let lastDelta = 0;
-      let gestureDelta = 0;
-      let gestureUsed = false; // this gesture has already moved a project
-      let gestureReleased = false; // this touch gesture was handed back to normal scrolling
-
-      const goTo = (index: number, duration = reduceMotion ? 0.35 : 0.9) => {
-        const y = projectY(Math.max(0, Math.min(lastIndex, index)));
-        const lenis = getLenis();
-        paging = true;
-        const finish = () => {
-          paging = false;
-        };
-        if (lenis) {
-          // lock: wheel input is ignored until the glide lands
-          lenis.scrollTo(y, { duration, easing: easeInOutCubic, lock: true, force: true, onComplete: finish });
-        } else {
-          window.scrollTo({ top: y, behavior: "smooth" });
-          window.setTimeout(finish, duration * 1000);
-        }
-      };
-      goToProjectRef.current = (index) => goTo(index);
-
-      removeScrollGuard = addScrollGuard(({ deltaY, event }: ScrollGesture) => {
-        const isTouch = event.type.startsWith("touch");
-        const now = performance.now();
-        const absDelta = Math.abs(deltaY);
-        // A new gesture: a fresh touch, a pause in the wheel stream, or a new
-        // push while a trackpad's inertia is still running out
-        if (
-          event.type === "touchstart" ||
-          (!isTouch && (now - lastGestureAt > 200 || (!paging && absDelta > 15 && absDelta > lastDelta * 1.6)))
-        ) {
-          gestureDelta = 0;
-          gestureUsed = false;
-          gestureReleased = false;
-        }
-        lastGestureAt = now;
-        lastDelta = absDelta;
-        // Never block taps; a touch gesture handed back stays native
-        if (event.type === "touchstart" || event.type === "touchend" || (isTouch && gestureReleased)) return false;
-
-        const dir = Math.sign(deltaY);
-        if (!dir) return false;
-        const y = window.scrollY;
-        const first = projectY(0);
-        const last = projectY(lastIndex);
-        // Not measured yet, or scrolling is paused (intro): leave it alone
-        if (last - first < 100 || getLenis()?.isStopped) return false;
-        const take = () => {
-          if (event.cancelable) event.preventDefault();
-          return true;
-        };
-
-        // Arriving from above or below: land on the first / last project
-        if (y < first - 2 || y > last + 2) {
-          if (paging) return false;
-          const target = (getLenis()?.targetScroll ?? y) + deltaY;
-          if (y < first && dir > 0 && target >= first) {
-            gestureUsed = true;
-            goTo(0);
-            return take();
-          }
-          if (y > last && dir < 0 && target <= last) {
-            gestureUsed = true;
-            goTo(lastIndex);
-            return take();
-          }
-          return false;
-        }
-
-        // Swallow the rest of a gesture while gliding, and anything left of a
-        // swipe that already moved (trackpads / touch send a stream per swipe)
-        if (paging) return take();
-        const discreteWheel = !isTouch && (absDelta >= 100 || (event as WheelEvent).deltaMode !== 0);
-        if (gestureUsed && !discreteWheel) return take();
-
-        const next = nearestProject(y) + dir;
-        if (next < 0 || next > lastIndex) {
-          // Past the first / last project: hand the scroll back
-          if (isTouch) gestureReleased = true;
-          return false;
-        }
-
-        gestureDelta += deltaY;
-        if (Math.abs(gestureDelta) < 30) return take();
-        gestureDelta = 0;
-        gestureUsed = true;
-        goTo(next);
-        return take();
+      const tl = gsap.timeline({
+        scrollTrigger: {
+          id: "gallery-sticky-timeline",
+          trigger: outer,
+          start: "top top",
+          end: "bottom bottom",
+          scrub: 1.0,
+          invalidateOnRefresh: true,
+        },
       });
-
-      // Scrolls that bypass gestures (keyboard, scrollbar, dock drag, touch
-      // momentum) settle onto the nearest project once they come to rest
-      onSettleScroll = () => {
-        window.clearTimeout(settleTimer);
-        settleTimer = window.setTimeout(() => {
-          if (paging || getLenis()?.isStopped) return;
-          const y = window.scrollY;
-          if (projectY(lastIndex) - projectY(0) < 100) return;
-          if (y <= projectY(0) + 2 || y >= projectY(lastIndex) - 2) return;
-          const index = nearestProject(y);
-          if (Math.abs(projectY(index) - y) > 2) goTo(index, reduceMotion ? 0.3 : 0.6);
-        }, 180);
-      };
-      window.addEventListener("scroll", onSettleScroll, { passive: true });
+      tl.to({}, { duration: projectsDuration }, 0);
+      tl.add(ai, projectsDuration);
     }, outerWrapperRef);
 
-    return () => {
-      removeScrollGuard?.();
-      if (onSettleScroll) window.removeEventListener("scroll", onSettleScroll);
-      window.clearTimeout(settleTimer);
-      goToProjectRef.current = null;
-      ctx.revert();
-      helixNearObserver.disconnect();
-      cancelHelix?.();
-      if (helixControllerRef.current) {
-        helixControllerRef.current.destroy();
-        helixControllerRef.current = null;
-      }
-    };
+    return () => ctx.revert();
   }, [projectsScrollDistance, overviewSlideDistance, helixScrollDistance, gridRevealDistance]);
-
-  const activeProject = GALLERY_PROJECTS[activeIndex] || GALLERY_PROJECTS[0];
 
   return (
     <div
@@ -499,150 +477,113 @@ export default function GallerySection() {
           ref={foregroundTrackRef}
           className="absolute inset-0 z-20 w-[200vw] h-full flex will-change-transform"
         >
-          {/* SLIDE 1: GALLERY WITH 5 PROJECTS */}
+          {/* SLIDE 1: SELECTED WORK — BENTO GRID (scrolls up inside the pinned stage) */}
           <div className="relative w-[100vw] h-full shrink-0 overflow-hidden bg-[#070707] text-white">
-            <div className="absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden">
-              {GALLERY_PROJECTS.map((proj, idx) => (
-                <div
-                  key={proj.id}
-                  className="absolute inset-0 w-full h-full transition-opacity duration-700 ease-out"
-                  style={{ opacity: idx === activeIndex ? 1 : 0, willChange: "opacity" }}
-                >
-                  <img
-                    src={proj.image}
-                    alt={proj.title}
-                    className="w-full h-full object-cover select-none transform scale-105 transition-transform duration-1000 ease-out"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-              ))}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-black/10 to-black/20 pointer-events-none" />
-              <div className="absolute inset-0 bg-black/10 pointer-events-none" />
-            </div>
-
-            {/* No z-index here: a stacking context would isolate the inner blend from the images */}
-            <div className="absolute top-28 left-8 md:left-10 lg:top-18 pointer-events-none max-w-3xl transition-all duration-500">
-              <div className="mix-blend-difference">
-                <h2 className="text-4xl sm:text-6xl md:text-7xl lg:text-8xl font-normal tracking-tight text-white leading-[0.93] mix-blend-difference">
-                  {activeProject.title}
-                </h2>
-                <p className="text-sm sm:text-base md:text-lg text-white max-w-xl mt-4 font-normal leading-relaxed mix-blend-difference">
-                  {activeProject.subtitle}
-                </p>
-              </div>
-
-              {/* SEE ALL OUR WORK — outside the blend so it reads the same over light and dark shots */}
-              <TransitionLink
-                href="/work"
-                onMouseEnter={() => setIsWorkBtnHovered(true)}
-                onMouseLeave={() => setIsWorkBtnHovered(false)}
-                className="group relative mt-6 md:mt-8 inline-flex items-center gap-4 overflow-hidden rounded-full border border-white/30 bg-black/35 backdrop-blur-md py-1.5 pl-6 pr-1.5 text-xs sm:text-sm uppercase tracking-widest text-white no-underline pointer-events-auto cursor-pointer select-none shadow-[0_8px_30px_rgba(0,0,0,0.25)] transition-[color,border-color,box-shadow] duration-500 hover:border-white hover:text-black hover:shadow-[0_12px_40px_rgba(255,255,255,0.18)]"
-              >
-                {/* White fill sweeping in from the left */}
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 origin-left scale-x-0 rounded-full bg-white transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover:scale-x-100"
-                />
-                <span className="relative z-10">
-                  <FocusInContractText isHovered={isWorkBtnHovered} as="span" duration={0.4}>
-                    SEE ALL OUR WORK
-                  </FocusInContractText>
-                </span>
-                {/* Arrow badge: arrow flies out top-right while a new one slides in */}
-                <span className="relative z-10 flex h-9 w-9 md:h-10 md:w-10 items-center justify-center overflow-hidden rounded-full bg-white text-black transition-colors duration-500 group-hover:bg-black group-hover:text-white">
-                  <ArrowUpRight className="size-4 transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover:translate-x-6 group-hover:-translate-y-6" />
-                  <ArrowUpRight className="absolute size-4 -translate-x-6 translate-y-6 transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover:translate-x-0 group-hover:translate-y-0" />
-                </span>
-              </TransitionLink>
-            </div>
-
-            {/* SCROLL CUE + PROJECT COUNTER — one scroll moves one project. Sits just
-                above the thumbnail dock (right-aligned with it), so it never collides
-                with the title block; difference-blended so it reads over light shots. */}
-            <div className="absolute bottom-[254px] right-8 md:bottom-[287px] md:right-[72px] flex items-center gap-3.5 text-white mix-blend-difference pointer-events-none">
-              {/* Mouse with a rolling wheel */}
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-[22px] shrink-0 justify-center rounded-full border border-white/70"
-              >
-                <span className="mt-1.5 h-2 w-[3px] rounded-full bg-white animate-scroll-cue" />
-              </span>
-              <div>
-                <p className="text-[10px] md:text-[11px] uppercase tracking-[0.3em] text-white/70">
-                  {activeIndex < GALLERY_PROJECTS.length - 1 ? "Scroll for next project" : "Scroll to continue"}
-                </p>
-                <div className="mt-1 flex items-center gap-2 text-xs tabular-nums">
-                  <span>{String(activeIndex + 1).padStart(2, "0")}</span>
-                  <span className="flex items-center pointer-events-auto">
-                    {GALLERY_PROJECTS.map((proj, idx) => (
-                      <button
-                        key={proj.id}
-                        type="button"
-                        onClick={() => scrollToSlide(idx)}
-                        aria-label={`Show project ${idx + 1}: ${proj.title}`}
-                        aria-current={idx === activeIndex ? "true" : undefined}
-                        className="group/seg cursor-pointer bg-transparent px-[3px] py-2"
-                      >
-                        <span
-                          className={`block h-[2px] rounded-full transition-all duration-500 ease-out ${
-                            idx === activeIndex ? "w-8 bg-white" : "w-3.5 bg-white/35 group-hover/seg:bg-white/70"
-                          }`}
-                        />
-                      </button>
-                    ))}
-                  </span>
-                  <span className="text-white/50">{String(GALLERY_PROJECTS.length).padStart(2, "0")}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* DOCK SHOWING 5 PROJECTS */}
+            {/* Soft light so the black isn't flat */}
             <div
-              ref={dockContainerRef}
-              className="absolute bottom-6 md:bottom-8 right-6 md:right-16 z-20 overflow-hidden select-none pointer-events-auto w-[calc(100vw-3rem)] md:w-auto pt-3.5 pb-2 px-2 rounded-2xl"
-              onPointerDown={(e) => {
-                isDraggingRef.current = true;
-                hasDraggedRef.current = false;
-                dragStartXRef.current = e.clientX;
-                dragStartScrollTopRef.current = window.scrollY;
-              }}
-              onPointerMove={(e) => {
-                if (!isDraggingRef.current) return;
-                const deltaX = e.clientX - dragStartXRef.current;
-                if (Math.abs(deltaX) > 6) {
-                  hasDraggedRef.current = true;
-                  window.scrollTo({ top: dragStartScrollTopRef.current - deltaX * 4 });
-                }
-              }}
-              onPointerUp={() => { isDraggingRef.current = false; }}
-              onPointerCancel={() => { isDraggingRef.current = false; }}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_10%,rgba(255,255,255,0.07),transparent_55%)]"
+            />
+
+            <div
+              ref={workContentRef}
+              className="absolute inset-x-0 top-0 px-5 pt-24 pb-10 will-change-transform md:px-10 md:pb-14 lg:px-16"
             >
-              <div
-                ref={cardTrackRef}
-                className="flex items-center gap-[10px] md:gap-[14px] w-max will-change-transform py-2"
-              >
-                {GALLERY_PROJECTS.map((proj, idx) => {
-                  const isActive = idx === activeIndex;
-                  return (
-                    <div
-                      key={proj.id}
-                      onClick={() => { if (hasDraggedRef.current) return; scrollToSlide(idx); }}
-                      className={`group relative shrink-0 cursor-pointer overflow-hidden rounded-xl transition-all duration-300 ease-out will-change-transform w-[135px] md:w-[165px] h-[190px] md:h-[215px] ${isActive ? "ring-2 ring-white scale-100 -translate-y-1.5 z-10" : "ring-1 ring-white/20 scale-[0.93] hover:ring-white/40"}`}
-                      style={{ backgroundColor: "#121214" }}
-                    >
-                      <div className="relative w-full h-full overflow-hidden bg-neutral-900 pointer-events-none">
-                        <img
-                          src={proj.image}
-                          alt={proj.title}
-                          draggable={false}
-                          className="w-full h-full object-cover select-none transition-transform duration-700 ease-out group-hover:scale-105"
-                          loading="lazy"
-                        />
-                      </div>
+              {/* HEADER */}
+              <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+                <div>
+                  <p className="font-mono text-[10px] md:text-[11px] uppercase tracking-[0.3em] text-white/50">
+                    Portfolio
+                  </p>
+                  <h2 className="mt-2 text-4xl sm:text-5xl md:text-6xl font-normal tracking-tight leading-none">
+                    Selected work
+                    <sup className="ml-1.5 align-super font-mono text-xs md:text-sm text-white/50 tabular-nums">
+                      ({String(GALLERY_PROJECTS.length).padStart(2, "0")})
+                    </sup>
+                  </h2>
+                </div>
+                <div className="flex flex-col gap-5 md:items-end">
+                  <p className="max-w-md text-sm md:text-base leading-relaxed text-white/60 md:text-right text-balance">
+                    Websites, apps and brands we designed and built end to end.
+                  </p>
+                  <SeeAllWorkButton className="hidden md:inline-flex" />
+                </div>
+              </div>
+
+              {/* BENTO GRID */}
+              <div className="mt-8 grid grid-cols-1 gap-3 md:mt-12 md:grid-cols-2 md:gap-4 lg:grid-cols-12 lg:grid-rows-[clamp(220px,32vh,360px)_clamp(220px,32vh,360px)_clamp(280px,44vh,480px)]">
+                {GALLERY_PROJECTS.map((proj, idx) => (
+                  <TransitionLink
+                    key={proj.id}
+                    ref={(el) => {
+                      tileRefs.current[idx] = el;
+                    }}
+                    href="/work"
+                    aria-label={`${proj.title}, ${proj.category}, ${proj.year}. See our work`}
+                    className={`group/tile relative block overflow-hidden rounded-2xl bg-neutral-900 text-white no-underline ${TILE_LAYOUT[idx] ?? TILE_LAYOUT[1]}`}
+                  >
+                    {/* Hover zoom on a wrapper: the image itself is driven by GSAP */}
+                    <div className="absolute inset-0 transition-transform duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/tile:scale-[1.04]">
+                      <img
+                        data-tile-img
+                        src={proj.image}
+                        alt=""
+                        draggable={false}
+                        className="absolute inset-0 h-full w-full object-cover will-change-transform"
+                        loading="lazy"
+                        decoding="async"
+                      />
                     </div>
-                  );
-                })}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/10" />
+
+                    {/* Top: index + year */}
+                    <div
+                      data-tile-fade
+                      className="absolute inset-x-4 top-4 flex items-center justify-between font-mono text-[10px] md:text-[11px] tabular-nums md:inset-x-6 md:top-6"
+                    >
+                      <span className="rounded-full border border-white/25 bg-black/35 px-2.5 py-1">{proj.indexStr}</span>
+                      <span className="rounded-full border border-white/25 bg-black/35 px-2.5 py-1">{proj.year}</span>
+                    </div>
+
+                    {/* Bottom: category, title, arrow */}
+                    <div
+                      data-tile-fade
+                      className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-4 md:inset-x-6 md:bottom-6"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono text-[10px] md:text-[11px] uppercase tracking-widest text-white/70">
+                          {proj.category}
+                        </p>
+                        <h3 className="mt-1.5 text-2xl md:text-3xl lg:text-[clamp(1.6rem,2.3vw,2.5rem)] font-normal leading-[1.05] tracking-tight">
+                          {proj.title}
+                        </h3>
+                        {idx === 0 && (
+                          <p className="mt-2 hidden max-w-md text-sm leading-relaxed text-white/70 md:block">
+                            {proj.subtitle}
+                          </p>
+                        )}
+                      </div>
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-black md:h-12 md:w-12">
+                        <ArrowUpRight className="size-4 md:size-5 transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/tile:rotate-45" />
+                      </span>
+                    </div>
+                  </TransitionLink>
+                ))}
+              </div>
+
+              {/* FOOTER */}
+              <div className="mt-8 flex items-center justify-center md:mt-10 md:justify-start">
+                <div className="hidden items-center gap-3.5 text-white/60 md:flex">
+                  {/* Mouse with a rolling wheel */}
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-[22px] shrink-0 justify-center rounded-full border border-white/50"
+                  >
+                    <span className="mt-1.5 h-2 w-[3px] rounded-full bg-white animate-scroll-cue" />
+                  </span>
+                  <p className="text-[11px] uppercase tracking-[0.3em]">Scroll to continue</p>
+                </div>
+                <SeeAllWorkButton className="inline-flex md:hidden" />
               </div>
             </div>
           </div>
@@ -707,8 +648,8 @@ export default function GallerySection() {
               <div className="w-full max-w-[1440px] mx-auto flex flex-col items-center">
                 {/* 3x2 Grid (2x3 on phones so all six fit one screen): AI models we have built and integrated */}
                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 md:gap-6 w-full">
-                  {AI_CAPABILITIES.map((model, idx) => {
-                    const Icon = AI_ICONS[idx] ?? Tags;
+                  {aiModels.map((model, idx) => {
+                    const Icon = aiIconFor(model);
                     return (
                       <TransitionLink
                         key={model.id}
@@ -771,5 +712,32 @@ export default function GallerySection() {
         </div>
       </div>
     </div>
+  );
+}
+
+// SEE ALL OUR WORK: white fill sweeps in from the left, arrow flies out top-right
+function SeeAllWorkButton({ className = "" }: { className?: string }) {
+  const [isHovered, setIsHovered] = useState(false);
+  return (
+    <TransitionLink
+      href="/work"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className={`group relative shrink-0 items-center gap-4 overflow-hidden rounded-full border border-white/30 bg-white/[0.04] py-1.5 pl-6 pr-1.5 text-xs sm:text-sm uppercase tracking-widest text-white no-underline cursor-pointer select-none transition-[color,border-color,box-shadow] duration-500 hover:border-white hover:text-black hover:shadow-[0_12px_40px_rgba(255,255,255,0.18)] ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 origin-left scale-x-0 rounded-full bg-white transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover:scale-x-100"
+      />
+      <span className="relative z-10">
+        <FocusInContractText isHovered={isHovered} as="span" duration={0.4}>
+          SEE ALL OUR WORK
+        </FocusInContractText>
+      </span>
+      <span className="relative z-10 flex h-9 w-9 md:h-10 md:w-10 items-center justify-center overflow-hidden rounded-full bg-white text-black transition-colors duration-500 group-hover:bg-black group-hover:text-white">
+        <ArrowUpRight className="size-4 transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover:translate-x-6 group-hover:-translate-y-6" />
+        <ArrowUpRight className="absolute size-4 -translate-x-6 translate-y-6 transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover:translate-x-0 group-hover:translate-y-0" />
+      </span>
+    </TransitionLink>
   );
 }

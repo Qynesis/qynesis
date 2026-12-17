@@ -41,3 +41,6 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
+
+# admin panel content saved locally (no database): includes the session signing key
+/data/
