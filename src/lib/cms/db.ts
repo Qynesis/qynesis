@@ -21,7 +21,13 @@ const globalForDb = globalThis as unknown as {
 };
 
 export function databaseUrl(): string | undefined {
-  return process.env.DATABASE_URL || process.env.POSTGRES_URL || undefined;
+  const exact = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (exact) return exact;
+  // Vercel's Storage → Connect can add a prefix (e.g. STORAGE_DATABASE_URL)
+  const prefixed = Object.keys(process.env)
+    .sort()
+    .find((key) => /_(DATABASE_URL|POSTGRES_URL)$/.test(key) && process.env[key]);
+  return prefixed ? process.env[prefixed] : undefined;
 }
 
 export function isDatabaseConfigured(): boolean {
