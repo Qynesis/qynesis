@@ -8,8 +8,10 @@ import { AI_MODEL_LIMIT, HOME_PROJECT_LIMIT } from "@/lib/cms/types";
 
 export default async function AdminOverview() {
   await requireAdmin();
-  const [projects, stories, aiModels, companies, builtInPassword] = await Promise.all([
+  const [projects, services, research, stories, aiModels, companies, builtInPassword] = await Promise.all([
     listItems("projects"),
+    listItems("services"),
+    listItems("research"),
     listItems("stories"),
     listItems("aiModels"),
     listItems("companies"),
@@ -23,6 +25,18 @@ export default async function AdminOverview() {
       title: "Projects",
       count: projects.filter((item) => item.published).length,
       note: `${Math.min(HOME_PROJECT_LIMIT, projects.filter((item) => item.published && item.showOnHome).length)} on the home page, all on Work`,
+    },
+    {
+      href: "/admin/services",
+      title: "Services",
+      count: services.filter((item) => item.published).length,
+      note: "Home page, Services page and contact form",
+    },
+    {
+      href: "/admin/research",
+      title: "Research",
+      count: research.filter((item) => item.published).length,
+      note: `Articles on the Research page, ${research.filter((item) => !item.published).length} hidden`,
     },
     {
       href: "/admin/stories",

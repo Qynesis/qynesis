@@ -1,12 +1,5 @@
-import { SERVICES } from "./services";
-
+/** Last choice in the service dropdown; the services themselves come from the admin panel */
 export const OTHER_SERVICE = "Other";
-
-/** Every service from the Services section, then "Other" (plain text: no hard spaces) */
-export const SERVICE_OPTIONS: string[] = [
-  ...SERVICES.map((service) => service.title.replace(/ /g, " ")),
-  OTHER_SERVICE,
-];
 
 export const BUDGET_OPTIONS: string[] = [
   "Under $5k",

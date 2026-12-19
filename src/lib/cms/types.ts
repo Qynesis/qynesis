@@ -64,7 +64,98 @@ export interface CmsCompany {
   published: boolean;
 }
 
-export const COLLECTIONS = ["projects", "stories", "aiModels", "companies"] as const;
+export interface CmsService {
+  id: string;
+  title: string;
+  /** Page address: /services/<slug> */
+  slug: string;
+  /** One line beside the title on the service's page */
+  tagline: string;
+  /** "Overview" text on the service's page */
+  description: string;
+  /** Bullet list, split over two columns on the site */
+  offerings: string[];
+  image: string;
+  published: boolean;
+}
+
+/* ---------------------------- Research ---------------------------- */
+
+/** An uploaded picture with its own proportions (width / height), so it is never cropped */
+export interface ResearchImage {
+  src: string;
+  caption: string;
+  ratio: number;
+}
+
+export type DiagramNodeSize = "s" | "m" | "l";
+
+/** A picture (or, without one, a text box) on the linked-pictures canvas */
+export interface DiagramNode {
+  id: string;
+  /** Top left corner, in canvas units (the canvas is 1000 wide) */
+  x: number;
+  y: number;
+  size: DiagramNodeSize;
+  src: string;
+  label: string;
+  ratio: number;
+}
+
+export type DiagramArrow = "end" | "both" | "none";
+
+/** A line linking two pictures */
+export interface DiagramEdge {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+  arrow: DiagramArrow;
+}
+
+export type ResearchBlock =
+  | { id: string; type: "heading"; text: string }
+  | { id: string; type: "text"; text: string }
+  | { id: string; type: "images"; images: ResearchImage[]; columns: 1 | 2 | 3 }
+  | { id: string; type: "diagram"; nodes: DiagramNode[]; edges: DiagramEdge[]; caption: string }
+  | { id: string; type: "quote"; text: string; by: string }
+  | { id: string; type: "stats"; items: { value: string; label: string }[] };
+
+export type ResearchBlockType = ResearchBlock["type"];
+
+export interface CmsResearch {
+  id: string;
+  title: string;
+  /** Page address: /research/<slug> */
+  slug: string;
+  summary: string;
+  /** Free text, e.g. "Article" or "Paper"; used as a filter on the Research page */
+  kind: string;
+  tags: string[];
+  author: string;
+  /** YYYY-MM-DD; posts are listed newest first */
+  date: string;
+  /** Optional cover picture */
+  image: string;
+  imageRatio: number;
+  /** Optional link to a paper, repository, … */
+  linkUrl: string;
+  linkLabel: string;
+  blocks: ResearchBlock[];
+  published: boolean;
+}
+
+/** Headings of pages whose lists are managed in the admin panel */
+export interface PageText {
+  eyebrow: string;
+  title: string;
+  intro: string;
+}
+export const TEXT_PAGES = ["services", "research"] as const;
+export type TextPage = (typeof TEXT_PAGES)[number];
+export type PageTexts = Record<TextPage, PageText>;
+
+export const COLLECTIONS = ["projects", "stories", "aiModels", "companies", "services", "research"] as const;
 export type CollectionKey = (typeof COLLECTIONS)[number];
 
 export interface CollectionTypes {
@@ -72,6 +163,8 @@ export interface CollectionTypes {
   stories: CmsStory;
   aiModels: CmsAiModel;
   companies: CmsCompany;
+  services: CmsService;
+  research: CmsResearch;
 }
 
 /** Home page shows at most this many projects in Selected work */
@@ -111,6 +204,20 @@ export interface AiCard {
   title: string;
   task: string;
   modality: AiModality;
+  image: string;
+}
+
+/** A research post in lists and on the map */
+export interface ResearchCard {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  kind: string;
+  tags: string[];
+  /** Written out, e.g. "19 Dec 2026" */
+  dateText: string;
+  readMinutes: number;
   image: string;
 }
 

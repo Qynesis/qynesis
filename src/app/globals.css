@@ -540,3 +540,65 @@ html.lenis, html.lenis body {
   scrollbar-width: none !important;
 }
 
+/* ── Research: linked pictures and the research map ───────────
+   Lines draw themselves in once seen, then a short signal keeps
+   travelling along them.
+────────────────────────────────────────────────────────────── */
+.research-line {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+.research-arrow,
+.research-signal {
+  opacity: 0;
+}
+.research-signal {
+  stroke-dasharray: 0.01 200;
+}
+[data-seen] .research-line {
+  animation: research-draw 0.9s cubic-bezier(0.65, 0, 0.35, 1) var(--delay, 0s) forwards;
+}
+[data-seen] .research-arrow {
+  animation: research-appear 0.3s ease-out calc(var(--delay, 0s) + 0.75s) forwards;
+}
+[data-seen] .research-signal {
+  animation: research-signal 4.5s linear calc(var(--delay, 0s) + 1.2s) infinite;
+}
+@keyframes research-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes research-appear {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes research-signal {
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  8%,
+  42% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .research-line {
+    stroke-dashoffset: 0;
+  }
+  .research-arrow {
+    opacity: 1;
+  }
+  [data-seen] .research-line,
+  [data-seen] .research-arrow,
+  [data-seen] .research-signal {
+    animation: none;
+  }
+}

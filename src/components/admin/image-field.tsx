@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 
 import { uploadPicture } from "./upload";
 import { buttonGhost, fieldClass } from "./ui";
@@ -19,10 +19,13 @@ export function ImageField({
   maxSide,
   onRemove,
   contain = false,
+  ratioName,
 }: {
   name: string;
   label: string;
   defaultValue?: string;
+  /** Also posts the picture's width / height under this name */
+  ratioName?: string;
   hint?: string;
   error?: string;
   /** Tailwind aspect class for the preview */
@@ -34,10 +37,16 @@ export function ImageField({
   contain?: boolean;
 }) {
   const [value, setValue] = useState(defaultValue);
+  const [ratio, setRatio] = useState(1.6);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const urlId = useId();
+
+  // Also used as the ref: a cached picture can finish before React attaches onLoad
+  const measure = useCallback((image: HTMLImageElement | null) => {
+    if (image?.complete && image.naturalWidth && image.naturalHeight) setRatio(image.naturalWidth / image.naturalHeight);
+  }, []);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -59,6 +68,7 @@ export function ImageField({
     <div>
       <span className="mb-1.5 block text-sm font-semibold">{label}</span>
       <input type="hidden" name={name} value={value} />
+      {ratioName ? <input type="hidden" name={ratioName} value={ratio} /> : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div
@@ -72,8 +82,10 @@ export function ImageField({
           {value ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
+              ref={measure}
               src={value}
               alt=""
+              onLoad={(event) => measure(event.currentTarget)}
               className={`absolute inset-0 h-full w-full ${contain ? "object-contain p-3" : "object-cover"}`}
             />
           ) : (

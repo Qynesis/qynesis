@@ -59,9 +59,18 @@ export function Field({
   );
 }
 
-/** Submit button that disables itself while its form's action runs. */
-export function SubmitButton({ children, pendingLabel = "Saving…" }: { children: ReactNode; pendingLabel?: string }) {
-  const { pending } = useFormStatus();
+/** Submit button that disables itself while its form's action runs (`saving`: for forms using useSaveForm). */
+export function SubmitButton({
+  children,
+  pendingLabel = "Saving…",
+  saving = false,
+}: {
+  children: ReactNode;
+  pendingLabel?: string;
+  saving?: boolean;
+}) {
+  const status = useFormStatus();
+  const pending = status.pending || saving;
   return (
     <button type="submit" disabled={pending} className={buttonPrimary}>
       {pending ? pendingLabel : children}

@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { saveAiModelAction, type FormState } from "@/app/admin/actions";
+import { saveAiModelAction } from "@/app/admin/actions";
 import { AI_MODALITIES, AI_MODEL_LIMIT, type CmsAiModel } from "@/lib/cms/types";
 
 import { ImageField } from "./image-field";
@@ -25,18 +25,17 @@ import {
   fieldClass,
   useRowActions,
 } from "./ui";
-
-const initialState: FormState = { ok: false };
+import { useSaveForm } from "./use-save-form";
 
 function AiModelForm({ item, onClose }: { item: CmsAiModel | null; onClose: () => void }) {
-  const [state, formAction] = useActionState(saveAiModelAction, initialState);
+  const { state, pending, onSubmit } = useSaveForm(saveAiModelAction);
 
   useEffect(() => {
     if (state.ok) onClose();
   }, [state, onClose]);
 
   return (
-    <form action={formAction} className={`${card} mb-6 space-y-5 p-5 sm:p-6`}>
+    <form onSubmit={onSubmit} className={`${card} mb-6 space-y-5 p-5 sm:p-6`}>
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">{item ? "Edit AI model card" : "New AI model card"}</h2>
         <button type="button" onClick={onClose} className="cursor-pointer bg-transparent text-sm font-semibold text-neutral-950/60 hover:text-neutral-950">
@@ -69,7 +68,7 @@ function AiModelForm({ item, onClose }: { item: CmsAiModel | null; onClose: () =
       <Checkbox name="published" label="Show on the website" defaultChecked={item?.published ?? true} />
 
       <div className="flex items-center gap-4">
-        <SubmitButton>{item ? "Save changes" : "Add card"}</SubmitButton>
+        <SubmitButton saving={pending}>{item ? "Save changes" : "Add card"}</SubmitButton>
         <FormNotice state={state} />
       </div>
     </form>

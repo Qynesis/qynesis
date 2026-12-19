@@ -5,8 +5,8 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 
 import { dbPruneMedia, dbRead, dbReadMedia, dbSaveMedia, dbUpdate, isDatabaseConfigured } from "./db";
-import { seedFor } from "./seed";
-import { COLLECTIONS, type CollectionKey, type CollectionTypes } from "./types";
+import { PAGE_TEXT_DEFAULTS, seedFor } from "./seed";
+import { COLLECTIONS, type CollectionKey, type CollectionTypes, type PageText, type PageTexts, type TextPage } from "./types";
 
 /**
  * Storage for everything the admin panel saves.
@@ -164,6 +164,25 @@ export function deleteItem<K extends CollectionKey>(key: K, id: string): Promise
 }
 
 /* ------------------------------------------------------------------ */
+/* Page headings                                                       */
+/* ------------------------------------------------------------------ */
+
+const PAGE_TEXT_KEY = "pageTexts";
+
+export async function readPageTexts(): Promise<PageTexts> {
+  const stored = await readDocument<Partial<PageTexts>>(PAGE_TEXT_KEY);
+  return { ...PAGE_TEXT_DEFAULTS, ...stored };
+}
+
+export function savePageText(page: TextPage, value: PageText): Promise<void> {
+  return updateDocument<Partial<PageTexts>, void>(
+    PAGE_TEXT_KEY,
+    () => ({}),
+    (current) => ({ next: { ...current, [page]: value }, result: undefined }),
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Uploaded pictures                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -206,10 +225,10 @@ export async function readMedia(file: string): Promise<{ contentType: string; by
 
 /**
  * Removes uploaded pictures that no list uses any more (replaced or deleted).
- * Only files older than an hour, so a picture uploaded into a form that has
- * not been saved yet is never removed.
+ * Only files older than two days, so pictures uploaded into a long article that
+ * has not been saved yet are not removed while it is being written.
  */
-export async function pruneUnusedMedia(minAgeMs = 60 * 60 * 1000): Promise<void> {
+export async function pruneUnusedMedia(minAgeMs = 48 * 60 * 60 * 1000): Promise<void> {
   const mode = storageMode();
   if (mode === "read-only") return;
   const lists = await Promise.all(COLLECTIONS.map((key) => listItems(key)));

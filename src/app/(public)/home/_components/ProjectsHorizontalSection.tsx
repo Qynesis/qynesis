@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import type { ServiceItem } from "@/data/services";
 import ServicesSection from "./ServicesSection";
 
 const projectSlides = [
@@ -44,7 +45,7 @@ const projectSlides = [
   },
 ];
 
-export default function ProjectsHorizontalSection() {
+export default function ProjectsHorizontalSection({ services }: { services: ServiceItem[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const projectsOverlayRef = useRef<HTMLDivElement>(null);
@@ -181,7 +182,7 @@ export default function ProjectsHorizontalSection() {
       {/* ------------------------------------------------------------- */}
       {/* 1. UNDERLYING STICKY SERVICES SECTION (DEDICATED COMPONENT)   */}
       {/* ------------------------------------------------------------- */}
-      <ServicesSection />
+      <ServicesSection services={services} />
 
       {/* ------------------------------------------------------------- */}
       {/* 2. FOREGROUND PROJECTS OVERLAY (SLIDES OFF TO THE LEFT)       */}

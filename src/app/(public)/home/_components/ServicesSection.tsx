@@ -6,7 +6,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, ArrowLeft } from "lucide-react";
 import { TransitionLink } from "@/components/transitions/PageTransitionContext";
 import FocusInContractText from "@/components/reuseable/FocusInContractText";
-import { SERVICES, ServiceItem } from "@/data/services";
+import type { ServiceItem } from "@/data/services";
+import { isOptimizable } from "@/lib/imageSource";
 
 function ServiceDetailsButton({ slug }: { slug: string; title: string }) {
   const [isHovered, setIsHovered] = useState(false);
@@ -26,7 +27,7 @@ function ServiceDetailsButton({ slug }: { slug: string; title: string }) {
   );
 }
 
-export default function ServicesSection() {
+export default function ServicesSection({ services }: { services: ServiceItem[] }) {
   const [expandedId, setExpandedId] = useState<string>("");
 
   const toggleService = (id: string) => {
@@ -48,7 +49,7 @@ export default function ServicesSection() {
 
         {/* FULL WIDTH ACCORDION LIST */}
         <div className="w-full flex flex-col divide-y divide-white/10 border-y border-white/10">
-          {SERVICES.map((service: ServiceItem) => {
+          {services.map((service) => {
             const isExpanded = expandedId === service.id;
 
             return (
@@ -221,6 +222,7 @@ export default function ServicesSection() {
                               {service.posterImage ? (
                                 <Image
                                   src={service.posterImage}
+                              unoptimized={!isOptimizable(service.posterImage)}
                                   alt={service.title}
                                   fill
                                   sizes="(max-width: 1024px) 100vw, 50vw"

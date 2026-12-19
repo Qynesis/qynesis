@@ -14,9 +14,12 @@ import {
   patchItem,
   pruneUnusedMedia,
   readAuthState,
+  listItems,
   saveItem,
+  savePageText,
 } from "@/lib/cms/store";
-import { AI_MODALITIES, COLLECTIONS, type AiModality, type CollectionKey } from "@/lib/cms/types";
+import { AI_MODALITIES, COLLECTIONS, TEXT_PAGES, type AiModality, type CollectionKey, type TextPage } from "@/lib/cms/types";
+import { imageRef, lines, linkRef, parseBlocks, ratioOf, slugify, text } from "@/lib/cms/validate";
 
 /**
  * Every action starts with `requireAdmin()`: Server Actions are public HTTP
@@ -29,43 +32,9 @@ export interface FormState {
   errors?: Record<string, string>;
 }
 
-const text = (value: FormDataEntryValue | null, max: number) =>
-  typeof value === "string" ? value.trim().slice(0, max) : "";
-
 const isId = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 64;
 const isCollection = (value: unknown): value is CollectionKey => COLLECTIONS.includes(value as CollectionKey);
 const isDirection = (value: unknown): value is "up" | "down" => value === "up" || value === "down";
-
-/** An uploaded picture (/media/…) or an https address; empty is allowed. */
-function imageRef(value: FormDataEntryValue | null): string | null {
-  const ref = text(value, 600);
-  if (!ref) return "";
-  if (/^\/media\/[a-f0-9-]{36}\.(webp|jpg|png|avif|gif)$/.test(ref)) return ref;
-  try {
-    return new URL(ref).protocol === "https:" ? ref : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A page on this site (/work) or an https address. */
-function linkRef(value: FormDataEntryValue | null): string | null {
-  const ref = text(value, 600);
-  if (!ref) return "/work";
-  if (/^\/(?!\/)[\w\-./#?=&%]*$/.test(ref)) return ref;
-  try {
-    return new URL(ref).protocol === "https:" ? ref : null;
-  } catch {
-    return null;
-  }
-}
-
-const lines = (value: FormDataEntryValue | null, maxLines: number, maxLength: number) =>
-  text(value, maxLines * (maxLength + 2))
-    .split(/\r?\n/)
-    .map((line) => line.trim().slice(0, maxLength))
-    .filter(Boolean)
-    .slice(0, maxLines);
 
 /** Re-render the public pages after a change, and tidy unused pictures. */
 function contentChanged() {
@@ -329,6 +298,140 @@ export async function saveCompanyAction(_previous: FormState, formData: FormData
 
   try {
     await saveItem("companies", id, { name, logo: logo as string, published: formData.get("published") === "on" });
+  } catch (error) {
+    return failure(error);
+  }
+  contentChanged();
+  return { ok: true, message: "Saved." };
+}
+
+/* ------------------------------------------------------------------ */
+/* Services                                                            */
+/* ------------------------------------------------------------------ */
+
+/** The address part of a page: what was typed, or else made from the title. Adds to `errors` when taken. */
+async function pageSlug(
+  collection: "services" | "research",
+  id: string | null,
+  typed: string,
+  title: string,
+  errors: Record<string, string>,
+): Promise<string> {
+  const slug = slugify(typed) || slugify(title);
+  if (!slug) {
+    if (title) errors.slug = "Add an address with English letters or numbers, e.g. my-page.";
+    return "";
+  }
+  const taken = (await listItems(collection)).some((item) => item.slug === slug && item.id !== id);
+  if (taken) errors.slug = "Another page already uses this address.";
+  return slug;
+}
+
+export async function saveServiceAction(_previous: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+
+  const id = text(formData.get("id"), 64) || null;
+  const errors: Record<string, string> = {};
+  const title = text(formData.get("title"), 80);
+  if (!title) errors.title = "Give the service a name.";
+  const image = imageRef(formData.get("image"));
+  if (image === null) errors.image = "Use an uploaded picture or an https:// address.";
+  else if (!image) errors.image = "Add a picture.";
+
+  try {
+    const slug = await pageSlug("services", id, text(formData.get("slug"), 120), title, errors);
+    if (Object.keys(errors).length) return { ok: false, errors, message: "Check the highlighted fields." };
+
+    await saveItem("services", id, {
+      title,
+      slug,
+      tagline: text(formData.get("tagline"), 240),
+      description: text(formData.get("description"), 2000),
+      offerings: lines(formData.get("offerings"), 16, 80),
+      image: image as string,
+      published: formData.get("published") === "on",
+    });
+  } catch (error) {
+    return failure(error);
+  }
+  contentChanged();
+  redirect("/admin/services");
+}
+
+/* ------------------------------------------------------------------ */
+/* Research                                                            */
+/* ------------------------------------------------------------------ */
+
+export async function saveResearchAction(_previous: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+
+  const id = text(formData.get("id"), 64) || null;
+  const errors: Record<string, string> = {};
+  const title = text(formData.get("title"), 160);
+  if (!title) errors.title = "Give the article a title.";
+  const image = imageRef(formData.get("image"));
+  if (image === null) errors.image = "Use an uploaded picture or an https:// address.";
+  const linkUrl = linkRef(formData.get("linkUrl"), "");
+  if (linkUrl === null) errors.linkUrl = "Use a page on this site or an https:// address.";
+  const date = text(formData.get("date"), 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) errors.date = "Choose a date.";
+  const blocks = parseBlocks(formData.get("blocks"));
+  if (!blocks) return { ok: false, message: "The article could not be read. Try again." };
+  const tags = [
+    ...new Map(
+      text(formData.get("tags"), 400)
+        .split(",")
+        .map((tag) => tag.trim().slice(0, 28))
+        .filter(Boolean)
+        .map((tag) => [tag.toLowerCase(), tag]),
+    ).values(),
+  ].slice(0, 8);
+
+  let savedId: string;
+  try {
+    const slug = await pageSlug("research", id, text(formData.get("slug"), 120), title, errors);
+    if (Object.keys(errors).length) return { ok: false, errors, message: "Check the highlighted fields." };
+
+    const saved = await saveItem("research", id, {
+      title,
+      slug,
+      summary: text(formData.get("summary"), 320),
+      kind: text(formData.get("kind"), 30) || "Article",
+      tags,
+      author: text(formData.get("author"), 80),
+      date,
+      image: image as string,
+      imageRatio: ratioOf(Number(formData.get("imageRatio"))),
+      linkUrl: linkUrl as string,
+      linkLabel: text(formData.get("linkLabel"), 40),
+      blocks,
+      published: formData.get("published") === "on",
+    });
+    savedId = saved.id;
+  } catch (error) {
+    return failure(error);
+  }
+  contentChanged();
+  if (savedId !== id) redirect(`/admin/research/${savedId}`);
+  return { ok: true, message: "Saved." };
+}
+
+/* ------------------------------------------------------------------ */
+/* Page headings                                                       */
+/* ------------------------------------------------------------------ */
+
+export async function savePageTextAction(_previous: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const page = text(formData.get("page"), 20) as TextPage;
+  if (!TEXT_PAGES.includes(page)) return { ok: false };
+  const title = text(formData.get("title"), 40);
+  if (!title) return { ok: false, errors: { title: "Add a heading." } };
+  try {
+    await savePageText(page, {
+      title,
+      eyebrow: text(formData.get("eyebrow"), 60),
+      intro: text(formData.get("intro"), 400),
+    });
   } catch (error) {
     return failure(error);
   }

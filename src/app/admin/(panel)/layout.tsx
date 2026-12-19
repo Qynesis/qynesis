@@ -40,7 +40,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
             href="/"
             target="_blank"
             rel="noreferrer"
-            className="flex h-10 flex-1 items-center justify-center rounded-lg border border-white/25 px-3 text-sm font-semibold transition-colors hover:bg-white hover:text-neutral-950"
+            className="flex h-10 flex-1 items-center lg:flex-none justify-center rounded-lg border border-white/25 px-3 text-sm font-semibold transition-colors hover:bg-white hover:text-neutral-950"
           >
             View site &#8599;
           </a>

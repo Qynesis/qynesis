@@ -5,13 +5,13 @@ import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
-import { SERVICES } from "@/data/services";
+import type { ServiceItem } from "@/data/services";
 import { TransitionLink } from "@/components/transitions/PageTransitionContext";
 
 // Registered here too: these sections can mount before the app's scroll provider
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
-export default function AboutCapabilities() {
+export default function AboutCapabilities({ services }: { services: ServiceItem[] }) {
   const rootRef = useRef<HTMLElement>(null);
 
   useGSAP(
@@ -46,13 +46,13 @@ export default function AboutCapabilities() {
       <div className="cap-heading mb-14 flex flex-col justify-between gap-6 overflow-hidden md:mb-20 md:flex-row md:items-end">
         <h2 className="text-5xl font-normal tracking-tight sm:text-6xl lg:text-7xl">What we do</h2>
         <p className="max-w-md text-base leading-relaxed text-neutral-600 md:text-lg">
-          Seven disciplines, one team. Strategy, design and engineering stay in the same room, from the first
+          Every discipline, one team. Strategy, design and engineering stay in the same room, from the first
           sketch to the thousandth user.
         </p>
       </div>
 
       <div className="border-t border-black/15">
-        {SERVICES.map((service) => (
+        {services.map((service) => (
           <TransitionLink
             key={service.id}
             href={`/services/${service.slug}`}

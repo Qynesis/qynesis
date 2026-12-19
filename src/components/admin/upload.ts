@@ -43,3 +43,13 @@ export async function uploadPicture(file: File, maxSide = 2400): Promise<string>
   if (!response.ok || !result.url) throw new Error(result.error ?? "The upload failed. Try again.");
   return result.url;
 }
+
+/** Width / height of a picture, so pages can reserve its exact shape. */
+export function pictureRatio(src: string): Promise<number> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image.naturalWidth && image.naturalHeight ? image.naturalWidth / image.naturalHeight : 1.6);
+    image.onerror = () => resolve(1.6);
+    image.src = src;
+  });
+}

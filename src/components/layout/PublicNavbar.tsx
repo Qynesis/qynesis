@@ -182,6 +182,19 @@ export default function PublicNavbar() {
       <nav className="fixed top-0 left-0 right-0 z-[130] w-full bg-transparent border-transparent px-6 py-5 md:px-12 md:py-6 flex items-center justify-end pointer-events-none mix-blend-difference">
         {/* Right Action Controls */}
         <div className="flex items-center gap-3 md:gap-4 relative z-[130] pointer-events-auto">
+          {/* Research (phones have no room beside the logo: it is in the menu there) */}
+          <TransitionLink
+            href="/research"
+            onClick={() => setIsMenuOpen(false)}
+            className={`hidden sm:block px-5 py-2 md:px-6 md:py-2.5 rounded-full text-xs font-medium uppercase tracking-wider transition-all duration-300 no-underline cursor-pointer ${
+              isMenuOpen
+                ? "bg-white text-black hover:bg-neutral-200"
+                : "border border-white/40 bg-transparent text-white hover:bg-white hover:text-black"
+            }`}
+          >
+            RESEARCH
+          </TransitionLink>
+
           {/* Let's Talk CTA */}
           <TransitionLink
             href="/contact"
@@ -267,6 +280,13 @@ export default function PublicNavbar() {
                     className="transition-colors duration-300 group-hover/menu:text-neutral-200 hover:!text-neutral-900 no-underline block py-1"
                   >
                     Services
+                  </TransitionLink>
+                  <TransitionLink
+                    href="/research"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="transition-colors duration-300 group-hover/menu:text-neutral-200 hover:!text-neutral-900 no-underline block py-1"
+                  >
+                    Research
                   </TransitionLink>
                   <TransitionLink
                     href="/about"

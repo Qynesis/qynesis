@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { saveStoryAction, type FormState } from "@/app/admin/actions";
+import { saveStoryAction } from "@/app/admin/actions";
 import type { CmsStory } from "@/lib/cms/types";
 
 import { ImageField } from "./image-field";
@@ -25,18 +25,17 @@ import {
   fieldClass,
   useRowActions,
 } from "./ui";
-
-const initialState: FormState = { ok: false };
+import { useSaveForm } from "./use-save-form";
 
 function StoryForm({ item, onClose }: { item: CmsStory | null; onClose: () => void }) {
-  const [state, formAction] = useActionState(saveStoryAction, initialState);
+  const { state, pending, onSubmit } = useSaveForm(saveStoryAction);
 
   useEffect(() => {
     if (state.ok) onClose();
   }, [state, onClose]);
 
   return (
-    <form action={formAction} className={`${card} mb-6 space-y-5 p-5 sm:p-6`}>
+    <form onSubmit={onSubmit} className={`${card} mb-6 space-y-5 p-5 sm:p-6`}>
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">{item ? "Edit client story" : "New client story"}</h2>
         <button type="button" onClick={onClose} className="cursor-pointer bg-transparent text-sm font-semibold text-neutral-950/60 hover:text-neutral-950">
@@ -86,7 +85,7 @@ function StoryForm({ item, onClose }: { item: CmsStory | null; onClose: () => vo
       <Checkbox name="published" label="Show on the website" defaultChecked={item?.published ?? true} />
 
       <div className="flex items-center gap-4">
-        <SubmitButton>{item ? "Save changes" : "Add story"}</SubmitButton>
+        <SubmitButton saving={pending}>{item ? "Save changes" : "Add story"}</SubmitButton>
         <FormNotice state={state} />
       </div>
     </form>

@@ -4,7 +4,6 @@ import React, { useRef } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { SERVICES } from "@/data/services";
 import { AI_CAPABILITIES } from "@/data/aiModels";
 
 // Registered here too: these sections can mount before the app's scroll provider
@@ -14,8 +13,8 @@ const MANIFESTO =
   "Qynesis started with a simple belief: technology should feel effortless for the people who use it. Today we turn ambitious ideas into websites, apps, platforms and intelligent tools, built carefully, shipped confidently and designed to grow with the businesses behind them.";
 
 // Facts from the site itself, so they stay true as it changes
-const STATS = [
-  { value: SERVICES.length, label: "Core services under one roof" },
+const statsFor = (serviceCount: number) => [
+  { value: serviceCount, label: "Core services under one roof" },
   { value: AI_CAPABILITIES.length, label: "AI capabilities we build and integrate" },
   { value: 1, label: "Business day to reply to every inquiry" },
   { value: 30, label: "Minute discovery call, free of charge" },
@@ -23,7 +22,7 @@ const STATS = [
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export default function AboutStory() {
+export default function AboutStory({ serviceCount }: { serviceCount: number }) {
   const rootRef = useRef<HTMLElement>(null);
 
   useGSAP(
@@ -92,7 +91,7 @@ export default function AboutStory() {
       </div>
 
       <div className="mt-24 grid grid-cols-1 gap-12 sm:grid-cols-2 md:mt-40 lg:grid-cols-4 lg:gap-8">
-        {STATS.map((stat) => (
+        {statsFor(serviceCount).map((stat) => (
           <div key={stat.label} className="story-stat" data-value={stat.value}>
             <span className="story-stat-line block h-px w-full origin-left bg-white/20" />
             <p className="story-stat-number mt-6 text-7xl font-normal tracking-tight tabular-nums md:text-8xl">

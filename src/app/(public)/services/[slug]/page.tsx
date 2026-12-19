@@ -1,24 +1,34 @@
 import React from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SERVICES } from "@/data/services";
-import { ArrowLeft, ArrowUpRight, CheckCircle2 } from "lucide-react";
+import type { Metadata } from "next";
+import { getServices } from "@/lib/cms/content";
+import { isOptimizable } from "@/lib/imageSource";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { TransitionLink } from "@/components/transitions/PageTransitionContext";
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
+// Static pages, re-rendered when a service is saved in the admin panel. A service
+// added later gets its page on the first visit.
+export const revalidate = 3600;
+
 export async function generateStaticParams() {
-  return SERVICES.map((service) => ({
-    slug: service.slug,
-  }));
+  return (await getServices()).map(({ slug }) => ({ slug }));
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const service = (await getServices()).find((entry) => entry.slug === slug);
+  if (!service) return {};
+  return { title: `${service.title} | Qynesis`, description: service.tagline || service.description };
 }
 
 export default async function ServiceDetailPage({ params }: Props) {
   const resolvedParams = await params;
-  const service = SERVICES.find((s) => s.slug === resolvedParams.slug);
+  const service = (await getServices()).find((s) => s.slug === resolvedParams.slug);
 
   if (!service) {
     notFound();
@@ -62,6 +72,7 @@ export default async function ServiceDetailPage({ params }: Props) {
           {service.posterImage ? (
             <Image
               src={service.posterImage}
+              unoptimized={!isOptimizable(service.posterImage)}
               alt={service.title}
               fill
               priority
@@ -105,7 +116,7 @@ export default async function ServiceDetailPage({ params }: Props) {
             </div>
           </div>
 
-          <div className="lg:col-span-6 space-y-6">
+          <div className={`lg:col-span-6 space-y-6 ${allOfferings.length ? "" : "hidden"}`}>
             <span className="font-mono text-xs uppercase tracking-widest text-neutral-400 block">
               CAPABILITIES & METHODOLOGY
             </span>

@@ -4,7 +4,8 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import CtaLink from "@/components/reuseable/CtaLink";
-import { BUDGET_OPTIONS, OTHER_SERVICE, SERVICE_OPTIONS } from "@/data/contactOptions";
+import { BUDGET_OPTIONS, OTHER_SERVICE } from "@/data/contactOptions";
+import { useServiceOptions } from "./ServiceOptions";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -175,6 +176,7 @@ function validate(values: FormValues): Errors {
 
 /** The project inquiry form (contact page and the "Discuss your project" modal). Emails the studio. */
 export default function ProjectInquiryForm({ source, autoFocus = false }: ProjectInquiryFormProps) {
+  const serviceOptions = useServiceOptions();
   const [values, setValues] = useState<FormValues>(EMPTY);
   const [showErrors, setShowErrors] = useState(false);
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -339,7 +341,7 @@ export default function ProjectInquiryForm({ source, autoFocus = false }: Projec
             <SelectField
               value={values.service}
               placeholder="Select a service"
-              options={SERVICE_OPTIONS}
+              options={serviceOptions}
               invalid={!!errors.service}
               onChange={set("service")}
             />

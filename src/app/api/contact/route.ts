@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { BUDGET_OPTIONS, OTHER_SERVICE, SERVICE_OPTIONS } from "@/data/contactOptions";
+import { BUDGET_OPTIONS, OTHER_SERVICE } from "@/data/contactOptions";
+import { getServiceNames } from "@/lib/cms/content";
 import { isBotSubmission, isRateLimited, renderStudioMail, sendStudioMail } from "@/lib/mail";
 
 const inquirySchema = z
@@ -7,7 +8,7 @@ const inquirySchema = z
     name: z.string().trim().min(2).max(100),
     email: z.email().max(200),
     company: z.string().trim().max(200).default(""),
-    service: z.string().refine((value) => SERVICE_OPTIONS.includes(value)),
+    service: z.string().trim().min(1).max(100),
     otherService: z.string().trim().max(200).default(""),
     budget: z.string().refine((value) => value === "" || BUDGET_OPTIONS.includes(value)).default(""),
     message: z.string().trim().min(10).max(5000),
@@ -34,6 +35,9 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Please check the form and try again." }, { status: 400 });
   }
   const data = parsed.data;
+  if (data.service !== OTHER_SERVICE && !(await getServiceNames()).includes(data.service)) {
+    return Response.json({ ok: false, error: "Please choose a service from the list and try again." }, { status: 400 });
+  }
   const service = data.service === OTHER_SERVICE ? `Other: ${data.otherService}` : data.service;
 
   const { html, text } = renderStudioMail(

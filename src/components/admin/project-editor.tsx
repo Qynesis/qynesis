@@ -1,15 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
 
-import { saveProjectAction, type FormState } from "@/app/admin/actions";
+import { saveProjectAction } from "@/app/admin/actions";
 import type { CmsProject } from "@/lib/cms/types";
 
 import { GalleryField, ImageField } from "./image-field";
 import { Checkbox, Field, FormNotice, PageHeader, SubmitButton, buttonGhost, card, fieldClass } from "./ui";
-
-const initialState: FormState = { ok: false };
+import { useSaveForm } from "./use-save-form";
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -24,11 +22,11 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 export function ProjectEditor({ project }: { project: CmsProject | null }) {
-  const [state, formAction] = useActionState(saveProjectAction, initialState);
+  const { state, pending, onSubmit } = useSaveForm(saveProjectAction);
   const errors = state.errors ?? {};
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form onSubmit={onSubmit} className="space-y-6">
       <PageHeader
         title={project ? project.title : "New project"}
         description="Shown on the Work page; the cover, title, category and year also appear on the home page when “Home” is on."
@@ -110,7 +108,7 @@ export function ProjectEditor({ project }: { project: CmsProject | null }) {
       </Section>
 
       <div className="sticky bottom-0 -mx-4 flex items-center gap-4 border-t border-neutral-950/10 bg-[#f4f4f2]/95 px-4 py-4 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
-        <SubmitButton>{project ? "Save changes" : "Add project"}</SubmitButton>
+        <SubmitButton saving={pending}>{project ? "Save changes" : "Add project"}</SubmitButton>
         <FormNotice state={state} />
       </div>
     </form>
