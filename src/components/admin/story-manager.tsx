@@ -50,7 +50,7 @@ function StoryForm({ item, onClose }: { item: CmsStory | null; onClose: () => vo
         label="Artwork picture (optional)"
         defaultValue={item?.image}
         error={state.errors?.image}
-        hint="Shown behind the card's text, darkened so the text stays readable. Without one the card uses a dark gradient."
+        hint="The card takes the picture's shape, so the whole picture shows. Landscape pictures appear largest. Without one the card uses a dark gradient."
       />
 
       <div className="grid gap-5 sm:grid-cols-2">

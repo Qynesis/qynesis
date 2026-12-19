@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import UnderlineTextButton from "@/components/reuseable/UnderlineTextButton";
@@ -31,6 +31,139 @@ const STORY_GRADIENTS = [
 // The logo strip loops two copies of one group; short lists are repeated so a
 // group still spans the screen
 const MIN_LOGOS_PER_GROUP = 6;
+
+// Shape of the artwork when a story has no picture (or it hasn't loaded yet)
+const DEFAULT_ARTWORK_RATIO = 16 / 10;
+// Pictures narrower than this get their text beside them on wide screens, so the
+// picture can use the height of the screen
+const PORTRAIT_RATIO = 0.9;
+
+/**
+ * One client story: artwork plus project, quote and link. With a picture, the
+ * artwork takes the picture's own proportions, as large as the column's width and
+ * the screen's height allow, so the whole picture shows uncropped. It is only
+ * darkened behind text.
+ */
+function StoryArticle({
+  slide,
+  gradient,
+  ref,
+}: {
+  slide: StoryCard;
+  gradient: string;
+  ref: Ref<HTMLElement>;
+}) {
+  const [ratio, setRatio] = useState(DEFAULT_ARTWORK_RATIO);
+
+  const measure = useCallback((img: HTMLImageElement | null) => {
+    // Also called as the ref: a cached picture can finish before React attaches onLoad
+    if (img?.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setRatio(img.naturalWidth / img.naturalHeight);
+    }
+  }, []);
+
+  const showBadge = Boolean(slide.badgeText) || !slide.image;
+  const portrait = ratio < PORTRAIT_RATIO;
+
+  // 380px = the column's padding plus the text under the artwork;
+  // 160px = the padding alone, for text beside the artwork
+  const artwork = (
+    <div
+      style={{ "--ratio": ratio } as CSSProperties}
+      className={`@container w-[min(100%,calc((100vh-380px)*var(--ratio)))] ${
+        portrait ? "xl:w-[min(60%,calc((100vh-160px)*var(--ratio)))] xl:shrink-0" : ""
+      }`}
+    >
+      <div
+        style={{ background: gradient, aspectRatio: ratio }}
+        className="relative w-full rounded-lg md:rounded-xl overflow-hidden p-[6cqw] flex flex-col justify-between text-white shadow-xl"
+      >
+        {slide.image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            ref={measure}
+            src={slide.image}
+            alt=""
+            onLoad={(event) => measure(event.currentTarget)}
+            className="absolute inset-0 h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+          />
+        ) : null}
+        {showBadge ? (
+          <div className="absolute inset-x-0 top-0 h-2/5 bg-gradient-to-b from-black/55 to-transparent pointer-events-none" />
+        ) : null}
+        {slide.heroText ? (
+          <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
+        ) : null}
+
+        {showBadge ? (
+          <div className="relative z-10 max-w-[320px]">
+            <div className="w-6 h-6 mb-3 opacity-90 text-white">
+              <svg viewBox="0 0 24 24" fill="currentColor" className="w-full h-full">
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="12" cy="6" r="3" />
+                <circle cx="18" cy="12" r="3" />
+              </svg>
+            </div>
+            <span className="font-mono text-[10px] md:text-xs uppercase tracking-wider text-white/90 leading-tight block">
+              {slide.badgeText}
+            </span>
+          </div>
+        ) : null}
+
+        {/* Sized from the artwork's own width (cqw) so it always fits */}
+        {slide.heroText ? (
+          <h3 className="relative z-10 mt-auto text-[7.2cqw] @sm:text-[8cqw] font-normal tracking-tight text-white leading-[1.05]">
+            {slide.heroText}
+          </h3>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  return (
+    <article
+      ref={ref}
+      className={`w-full max-w-[min(100%,calc((100vh-380px)*1.6))] will-change-transform ${
+        portrait ? "xl:max-w-full xl:flex xl:justify-center xl:gap-8" : ""
+      }`}
+    >
+      {artwork}
+
+      {/* Story meta: project, client quote, attribution, link */}
+      <div
+        className={`mt-5 md:mt-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 ${
+          portrait ? "xl:mt-0 xl:min-w-0 xl:flex-1 xl:flex-col xl:items-start xl:justify-end xl:gap-6" : ""
+        }`}
+      >
+        <div className="max-w-md min-w-0">
+          <h4 className="text-2xl md:text-3xl font-normal tracking-tight text-[#141414] leading-tight">
+            {slide.title}
+          </h4>
+          <p
+            className={`mt-2 text-sm md:text-base text-neutral-600 leading-snug line-clamp-3 ${
+              portrait ? "xl:line-clamp-[9]" : ""
+            }`}
+          >
+            &ldquo;{slide.quote}&rdquo;
+          </p>
+          <span className="mt-2 block font-mono text-[10px] md:text-[11px] uppercase tracking-wider text-neutral-500">
+            {slide.clientName} · {slide.role}
+          </span>
+        </div>
+
+        <UnderlineTextButton
+          as={TransitionLink}
+          text="Explore Project"
+          href={slide.href || "/work"}
+          className="shrink-0 self-start sm:self-auto border-black text-[#141414] hover:border-neutral-500"
+        />
+      </div>
+    </article>
+  );
+}
 
 export default function InfiniteMarqueeBlinds({
   stories,
@@ -388,71 +521,13 @@ export default function InfiniteMarqueeBlinds({
                 }}
                 className="relative h-full w-[88vw] md:w-[50vw] shrink-0 border-l border-black/10 flex [align-items:safe_center] justify-center px-5 sm:px-8 md:px-[4vw] pt-24 pb-8"
               >
-                <article
+                <StoryArticle
                   ref={(el) => {
                     storyCardRefs.current[idx] = el;
                   }}
-                  className="@container w-full max-w-[min(100%,calc((100vh-380px)*1.6))] will-change-transform"
-                >
-                  {/* Story artwork (16:10) */}
-                  <div
-                    style={{ background: STORY_GRADIENTS[idx % STORY_GRADIENTS.length] }}
-                    className="relative w-full aspect-[16/10] rounded-lg md:rounded-xl overflow-hidden p-[6cqw] flex flex-col justify-between text-white shadow-xl"
-                  >
-                    {slide.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={slide.image}
-                        alt=""
-                        className="absolute inset-0 h-full w-full object-cover"
-                        loading="lazy"
-                        decoding="async"
-                        draggable={false}
-                      />
-                    ) : null}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10 pointer-events-none" />
-
-                    <div className="relative z-10 max-w-[320px]">
-                      <div className="w-6 h-6 mb-3 opacity-90 text-white">
-                        <svg viewBox="0 0 24 24" fill="currentColor" className="w-full h-full">
-                          <circle cx="6" cy="12" r="3" />
-                          <circle cx="12" cy="6" r="3" />
-                          <circle cx="18" cy="12" r="3" />
-                        </svg>
-                      </div>
-                      <span className="font-mono text-[10px] md:text-xs uppercase tracking-wider text-white/90 leading-tight block">
-                        {slide.badgeText}
-                      </span>
-                    </div>
-
-                    {/* Sized from the card's own width (cqw) so it always fits the artwork */}
-                    <h3 className="relative z-10 text-[7.2cqw] @sm:text-[8cqw] font-normal tracking-tight text-white leading-[1.05]">
-                      {slide.heroText}
-                    </h3>
-                  </div>
-
-                  {/* Story meta: project, client quote, attribution, link */}
-                  <div className="mt-5 md:mt-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-                    <div className="max-w-md">
-                      <h4 className="text-2xl md:text-3xl font-normal tracking-tight text-[#141414] leading-tight">
-                        {slide.title}
-                      </h4>
-                      <p className="mt-2 text-sm md:text-base text-neutral-600 leading-snug line-clamp-3">
-                        &ldquo;{slide.quote}&rdquo;
-                      </p>
-                      <span className="mt-2 block font-mono text-[10px] md:text-[11px] uppercase tracking-wider text-neutral-500">
-                        {slide.clientName} · {slide.role}
-                      </span>
-                    </div>
-
-                    <UnderlineTextButton
-                      as={TransitionLink}
-                      text="Explore Project"
-                      href={slide.href || "/work"}
-                      className="shrink-0 self-start sm:self-auto border-black text-[#141414] hover:border-neutral-500"
-                    />
-                  </div>
-                </article>
+                  slide={slide}
+                  gradient={STORY_GRADIENTS[idx % STORY_GRADIENTS.length]}
+                />
               </div>
             ))}
           </div>
