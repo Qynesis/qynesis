@@ -19,6 +19,29 @@ const RISE_SPAN = 0.6;
 const MAX_LIFT_RATIO = 0.5;
 // Timeline time spent resting on the last story once the reel has finished
 const STORY_HOLD = 0.7;
+// When every story already fits on screen nothing slides, so the next section
+// follows almost as soon as the stories panel has risen
+const STILL_HOLD = 0.1;
+// Timeline position where the reel starts sliding (the panel has settled by then)
+const REEL_START = 1.6;
+// Pace: timeline time per vw the reel slides, and vh of scroll per timeline unit
+const REEL_TIME_PER_VW = 2.7 / 150;
+const REEL_TIME_PER_VW_MOBILE = 2.7 / 340;
+const VH_PER_UNIT = 88;
+// Width (vw) of the intro and story columns; keep in step with w-[88vw] md:w-[50vw]
+const COLUMN_VW = 50;
+const COLUMN_VW_MOBILE = 88;
+
+/** How long the reel slides for, how long it rests, and how tall that makes the section. */
+function reelTiming(storyCount: number, mobile: boolean) {
+  const columnVw = mobile ? COLUMN_VW_MOBILE : COLUMN_VW;
+  const travelVw = Math.max(0, columnVw * (storyCount + 1) - 100);
+  const slide = travelVw * (mobile ? REEL_TIME_PER_VW_MOBILE : REEL_TIME_PER_VW);
+  const hold = slide > 0 ? STORY_HOLD : STILL_HOLD;
+  // 100vh for the sticky stage itself, the rest is scroll
+  const heightVh = Math.round(100 + (REEL_START + slide + hold) * VH_PER_UNIT);
+  return { slide, hold, heightVh };
+}
 
 // Artwork backgrounds for stories without a picture, used in turn
 const STORY_GRADIENTS = [
@@ -37,6 +60,9 @@ const DEFAULT_ARTWORK_RATIO = 16 / 10;
 // Pictures narrower than this get their text beside them on wide screens, so the
 // picture can use the height of the screen
 const PORTRAIT_RATIO = 0.9;
+// Quotes longer than this use the column's full width and smaller type; every
+// quote is shown in full, the artwork makes room for it
+const LONG_QUOTE = 140;
 
 /**
  * One client story: artwork plus project, quote and link. With a picture, the
@@ -62,15 +88,32 @@ function StoryArticle({
     }
   }, []);
 
+  // Height of the text block, so the artwork above it can leave enough room
+  const metaRef = useRef<HTMLDivElement>(null);
+  const [metaHeight, setMetaHeight] = useState(0);
+  useEffect(() => {
+    const meta = metaRef.current;
+    if (!meta) return;
+    const observer = new ResizeObserver(() => setMetaHeight(meta.offsetHeight));
+    observer.observe(meta);
+    return () => observer.disconnect();
+  }, []);
+
+  const longQuote = slide.quote.length > LONG_QUOTE;
   const showBadge = Boolean(slide.badgeText) || !slide.image;
   const portrait = ratio < PORTRAIT_RATIO;
 
-  // 380px = the column's padding plus the text under the artwork;
-  // 160px = the padding alone, for text beside the artwork
+  // --reserve = the column's padding (8rem) plus the text under the artwork and the
+  // gap between them; 160px = the padding alone, for text beside the artwork
   const artwork = (
     <div
-      style={{ "--ratio": ratio } as CSSProperties}
-      className={`@container w-[min(100%,calc((100vh-380px)*var(--ratio)))] ${
+      style={
+        {
+          "--ratio": ratio,
+          "--reserve": `max(380px, calc(9.5rem + ${metaHeight}px))`,
+        } as CSSProperties
+      }
+      className={`@container w-[min(100%,calc(max(160px,100vh-var(--reserve))*var(--ratio)))] ${
         portrait ? "xl:w-[min(60%,calc((100vh-160px)*var(--ratio)))] xl:shrink-0" : ""
       }`}
     >
@@ -126,25 +169,28 @@ function StoryArticle({
   return (
     <article
       ref={ref}
-      className={`w-full max-w-[min(100%,calc((100vh-380px)*1.6))] will-change-transform ${
-        portrait ? "xl:max-w-full xl:flex xl:justify-center xl:gap-8" : ""
-      }`}
+      className={`w-full will-change-transform ${
+        longQuote ? "max-w-full" : "max-w-[min(100%,calc((100vh-380px)*1.6))]"
+      } ${portrait ? "xl:max-w-full xl:flex xl:items-end xl:justify-center xl:gap-8" : ""}`}
     >
       {artwork}
 
       {/* Story meta: project, client quote, attribution, link */}
       <div
+        ref={metaRef}
         className={`mt-5 md:mt-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 ${
-          portrait ? "xl:mt-0 xl:min-w-0 xl:flex-1 xl:flex-col xl:items-start xl:justify-end xl:gap-6" : ""
+          portrait ? "xl:mt-0 xl:min-w-0 xl:flex-1 xl:flex-col xl:items-start xl:gap-6" : ""
         }`}
       >
-        <div className="max-w-md min-w-0">
+        <div
+          className={`min-w-0 ${longQuote ? "sm:flex-1" : "max-w-md"} ${portrait ? "xl:flex-none" : ""}`}
+        >
           <h4 className="text-2xl md:text-3xl font-normal tracking-tight text-[#141414] leading-tight">
             {slide.title}
           </h4>
           <p
-            className={`mt-2 text-sm md:text-base text-neutral-600 leading-snug line-clamp-3 ${
-              portrait ? "xl:line-clamp-[9]" : ""
+            className={`mt-2 text-sm text-neutral-600 leading-snug ${
+              longQuote ? "2xl:text-base" : "md:text-base"
             }`}
           >
             &ldquo;{slide.quote}&rdquo;
@@ -192,11 +238,17 @@ export default function InfiniteMarqueeBlinds({
     }
   };
 
+  const storyCount = stories.length;
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     gsap.registerPlugin(ScrollTrigger);
 
-    const ctx = gsap.context(() => {
+    // Rebuilt when the layout switches between phone and desktop columns
+    const mm = gsap.matchMedia(containerRef);
+    mm.add({ desktop: "(min-width: 48rem)", mobile: "not all and (min-width: 48rem)" }, (context) => {
+      const timing = reelTiming(storyCount, Boolean(context.conditions?.mobile));
+
       // 1. Dual Infinite Horizontal Marquee Loops
       const marqueeLoops: gsap.core.Tween[] = [];
       if (marqueeTrackRef.current) {
@@ -301,7 +353,7 @@ export default function InfiniteMarqueeBlinds({
         scrollTrigger: {
           trigger: containerRef.current,
           start: "top top",
-          end: "bottom bottom", // wrapper is 540vh: 440vh of scroll while the stage is sticky
+          end: "bottom bottom", // the wrapper's height comes from reelTiming()
           // Touch flicks scroll fast; a shorter catch-up keeps the reel from
           // trailing the finger past the end of the section
           scrub: ScrollTrigger.isTouch === 1 ? 0.4 : 1,
@@ -343,31 +395,30 @@ export default function InfiniteMarqueeBlinds({
       }
 
       // Step 3: The reel slides left until the last story reaches the right edge
-      if (track) {
+      if (track && timing.slide > 0) {
         masterTl.to(
           track,
           {
             x: () => -Math.max(0, track.scrollWidth - window.innerWidth),
-            duration: 2.7,
+            duration: timing.slide,
             ease: "none",
           },
-          1.6,
+          REEL_START,
         );
       }
 
       // Step 4: Hold on the last story so it settles (and can be read) before the
       // stage un-sticks and the next section scrolls over it
-      masterTl.to({}, { duration: STORY_HOLD });
+      masterTl.to({}, { duration: timing.hold }, REEL_START + timing.slide);
 
       measureColumns();
       updateRise();
-    }, containerRef);
 
-    return () => {
-      ctx.revert();
-      setQStageCovered(false);
-    };
-  }, []);
+      return () => setQStageCovered(false);
+    });
+
+    return () => mm.revert();
+  }, [storyCount]);
 
   const marqueeText = "IMPACT + INSPIRE + INNOVATE + ";
   // 3 copies per half keeps each half wider than any screen (no seam) while
@@ -403,10 +454,15 @@ export default function InfiniteMarqueeBlinds({
   return (
     <div
       ref={containerRef}
-      className="relative w-full"
-      // 100vh of stage + 440vh of scroll for the blinds / testimonial cards timeline
-      // (380vh for the animation, ~60vh resting on the last story)
-      style={{ height: "540vh" }}
+      className="relative w-full h-(--stage-h-mobile) md:h-(--stage-h)"
+      // As much scroll as the blinds and the stories need: with one story on a wide
+      // screen there is nothing to slide, so the next section comes right after it
+      style={
+        {
+          "--stage-h": `${reelTiming(storyCount, false).heightVh}vh`,
+          "--stage-h-mobile": `${reelTiming(storyCount, true).heightVh}vh`,
+        } as CSSProperties
+      }
     >
       {/* CSS sticky stage (instead of a GSAP pin) so the hand-off to the next
           section is done by the browser and can't lag behind the scroll */}

@@ -66,7 +66,7 @@ function StoryForm({ item, onClose }: { item: CmsStory | null; onClose: () => vo
         <input name="title" maxLength={80} required defaultValue={item?.title} className={fieldClass} />
       </Field>
 
-      <Field label="Client's quote" error={state.errors?.quote} hint="Keep it to two or three lines; longer quotes are cut off.">
+      <Field label="Client's quote" error={state.errors?.quote} hint="Shown in full, up to 400 characters. Shorter quotes leave more room for the picture.">
         <textarea name="quote" rows={3} maxLength={400} required defaultValue={item?.quote} className={`${fieldClass} resize-y`} />
       </Field>
 
